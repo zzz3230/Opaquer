@@ -322,6 +322,8 @@ class Archive private constructor(
             val blob = sealer.seal(pack.id, packKeys.getValue(pack.id), BlockType.DATA, pack.builder.build().encode())
             if (!store.put(pack.id, blob, ifAbsent = true)) throw ConflictException("Blob ${pack.id} already exists")
             uploadedPacks += pack.id
+
+            println("pack flushed ${pack.id}")
         }
         openPack = null
     }

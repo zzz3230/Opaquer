@@ -24,6 +24,10 @@ interface BlobStore {
 
     /** Which of [ids] exist. Override when the backend can answer many at once. */
     fun existing(ids: Collection<BlockIndex>): Set<BlockIndex> = ids.filterTo(HashSet()) { exists(it) }
+
+    fun blobsCount(): Int
+
+    fun totalSize(): Long
 }
 
 class InMemoryBlobStore : BlobStore {
@@ -31,18 +35,40 @@ class InMemoryBlobStore : BlobStore {
 
     val ids: Set<BlockIndex> get() = blobs.keys.toSet()
 
+    private var totalSize = 0L
+
     override fun put(id: BlockIndex, data: ByteArray, ifAbsent: Boolean): Boolean {
+        println("blob store put $id, ${data.size} bytes")
         val copy = data.copyOf()
-        if (ifAbsent) return blobs.putIfAbsent(id, copy) == null
-        blobs[id] = copy
+        if (ifAbsent) {
+            val inserted = blobs.putIfAbsent(id, copy) == null
+            if (inserted) {
+                totalSize += copy.size
+            }
+            return inserted
+        }
+        val previous = blobs.put(id, copy)
+        totalSize += copy.size - (previous?.size ?: 0)
         return true
     }
 
     override fun get(id: BlockIndex): ByteArray? = blobs[id]?.copyOf()
 
     override fun delete(id: BlockIndex) {
-        blobs.remove(id)
+        println("blob store delete $id")
+        val removed = blobs.remove(id)
+        if (removed != null) {
+            totalSize -= removed.size
+        }
     }
 
     override fun exists(id: BlockIndex): Boolean = blobs.containsKey(id)
+
+    override fun blobsCount(): Int {
+        return blobs.size
+    }
+
+    override fun totalSize(): Long {
+        return totalSize
+    }
 }

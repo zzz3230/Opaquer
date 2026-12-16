@@ -2,14 +2,16 @@ package com.opaquer_app.opaquer.ui.workspace
 
 import com.opaquer_app.opaquerlib.archive.ArchiveStats
 import android.annotation.SuppressLint
-import android.widget.Toast
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.runtime.key
+import com.opaquer_app.opaquer.model.FolderState
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,7 +22,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.Button
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.SnackbarHost
@@ -131,19 +132,10 @@ fun Previewer() {
                 {},
                 {},
                 {},
-                "Arc",
-                listOf(
-                    ArchiveFile(
-                        "New file",
-                        ArchiveFilePreview(painterResource(R.drawable.cat)),
-                        "image/png",
-                        1L
-                    )
-                ),
-                folders = listOf(
-                    ArchiveFolder(
-                        "New folder"
-                    )
+                archiveName = "Arc",
+                folder = FolderState(
+                    files = listOf(ArchiveFile("New file", ArchiveFilePreview(painterResource(R.drawable.cat)), "image/png", 1L)),
+                    folders = listOf(ArchiveFolder("New folder"))
                 )
             )
         }
@@ -157,55 +149,50 @@ enum class BrowserTab(val label: String, val iconRes: Int) {
 
 @Composable
 fun ArchiveFileList(
-    archiveName: String,
-    files: List<ArchiveFile>,
-    folders: List<ArchiveFolder>,
+    folder: FolderState,
+    onOpenFolder: (String) -> Unit,
     onOpenImageViewScreen: (String) -> Unit,
-    modifier: Modifier = Modifier
 ) {
-    Column(
-        modifier = modifier
-            .padding(2.dp)
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.Center
-    ) {
-        Text(archiveName)
-
-        for (file in files) {
-            FilePreviewCard(
-                file.fileName,
-                file.preview,
-                file.type,
-                file.size,
-                isFolder = false,
-                onOpen = if (file.type.startsWith("image/") && file.preview != null) {
-                    { onOpenImageViewScreen(file.fileName) }
-                } else null
-            )
-        }
-        for (folder in folders) {
-            FilePreviewCard(
-                folder.folderName,
-                isFolder = true
-            )
+    key(folder.path) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 100.dp)) {
+            if (folder.folders.isEmpty() && folder.files.isEmpty()) {
+                item { Text("Empty folder", Modifier.padding(20.dp), color = Color.Gray) }
+            }
+            items(folder.folders, key = { "folder:" + it.folderName }) { item ->
+                FilePreviewCard(item.folderName, isFolder = true, onOpen = { onOpenFolder(item.folderName) })
+            }
+            items(folder.files, key = { "file:" + it.fileName }) { file ->
+                FilePreviewCard(
+                    file.fileName, file.preview, file.type, file.size,
+                    isFolder = false,
+                    onOpen = if (file.type.startsWith("image/") && file.preview != null) {
+                        { onOpenImageViewScreen(folder.prefix + file.fileName) }
+                    } else null
+                )
+            }
         }
     }
 }
 
-
 @Composable
 fun BrowserScreen(
-    onBack: () -> Unit,
+    onExit: () -> Unit,
     onAddFileClick: () -> Unit,
     onOpenImageViewScreen: (String) -> Unit,
     archiveName: String = "Archive",
-    files: List<ArchiveFile> = emptyList(),
-    folders: List<ArchiveFolder> = emptyList(),
+    folder: FolderState = FolderState(),
+    onOpenFolder: (String) -> Unit = {},
+    onUp: () -> Unit = {},
+    onCreateFolder: (String) -> String? = { null },
     stats: ArchiveStats? = null,
     snackbarHost: SnackbarHostState = remember { SnackbarHostState() }
 ) {
     var selectedTab by rememberSaveable { mutableStateOf(BrowserTab.BROWSER) }
+
+    BackHandler {
+        if (selectedTab == BrowserTab.SETTINGS) selectedTab = BrowserTab.BROWSER
+        else onUp()
+    }
 
     val lightItemColors = NavigationSuiteDefaults.itemColors(
         navigationBarItemColors = NavigationBarItemDefaults.colors(
@@ -247,22 +234,14 @@ fun BrowserScreen(
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             when (selectedTab) {
-                BrowserTab.BROWSER -> ArchiveFileList(
-                    archiveName = archiveName,
-                    files = files,
-                    folders = folders,
-                    onOpenImageViewScreen = onOpenImageViewScreen
-                )
+                BrowserTab.BROWSER -> {
+                    Column(Modifier.fillMaxSize().statusBarsPadding()) {
+                        FolderHeader(archiveName, folder.path, onUp, onExit)
+                        ArchiveFileList(folder, onOpenFolder, onOpenImageViewScreen)
+                    }
+                    AddMenu(folder.prefix, onAddFileClick, onCreateFolder)
+                }
                 BrowserTab.SETTINGS -> stats?.let { SettingsScreenContent(it) }
-            }
-
-            if (selectedTab == BrowserTab.BROWSER) FloatingActionButton(
-                onClick = onAddFileClick,
-                modifier = Modifier
-                    .padding(32.dp)
-                    .align(Alignment.BottomEnd)
-            ) {
-                Text("+", fontSize = 28.sp)
             }
             SnackbarHost(snackbarHost, Modifier.align(Alignment.BottomCenter))
         }
@@ -284,24 +263,6 @@ fun BrowserRoute(
 
 
     val ctx = LocalContext.current
-    BackHandler {
-        if (viewModel.isArchiveOpen()) {
-            val num = viewModel.closeArchive()
-            Toast.makeText(
-                ctx,
-                "Seq $num",
-                Toast.LENGTH_SHORT
-            ).show()
-        } else {
-            Toast.makeText(
-                ctx,
-                "Auto",
-                Toast.LENGTH_SHORT
-            ).show()
-        }
-        onBack()
-    }
-
     val filePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetMultipleContents()
     ) { uris ->
@@ -310,7 +271,7 @@ fun BrowserRoute(
 
     val stats by viewModel.stats.collectAsStateWithLifecycle()
     if (!viewModel.isArchiveOpen()) return
-    val files by viewModel.files.collectAsStateWithLifecycle()
+    val folder by viewModel.folder.collectAsStateWithLifecycle()
     val snackbarHost = remember { SnackbarHostState() }
     val error by viewModel.importError.collectAsStateWithLifecycle()
     LaunchedEffect(error) {
@@ -321,13 +282,21 @@ fun BrowserRoute(
     }
 
     BrowserScreen(
-        onBack,
+        onExit = {
+            if (viewModel.isArchiveOpen()) {
+                viewModel.closeArchive()
+                onBack()
+            }
+        },
         onAddFileClick = {
             filePicker.launch("*/*")
         },
         onOpenImageViewScreen = onOpenImageViewScreen,
         archiveName = viewModel.getArchiveName(),
-        files = files,
+        folder = folder,
+        onOpenFolder = viewModel::openFolder,
+        onUp = viewModel::goUp,
+        onCreateFolder = viewModel::createFolder,
         stats = stats,
         snackbarHost = snackbarHost
     )

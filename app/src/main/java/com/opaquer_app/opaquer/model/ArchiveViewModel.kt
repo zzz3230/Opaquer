@@ -1,5 +1,6 @@
 package com.opaquer_app.opaquer.model
 
+import com.opaquer_app.opaquerlib.core.ArchivePaths
 import android.content.ContentResolver
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -24,12 +25,21 @@ import kotlinx.coroutines.flow.asStateFlow
 import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.PBEKeySpec
 
+data class FolderState(
+    val path: String = ArchivePaths.ROOT,
+    val folders: List<ArchiveFolder> = emptyList(),
+    val files: List<ArchiveFile> = emptyList()
+) {
+    val prefix get() = path.trimEnd('/') + "/"
+    val parent get() = path.substringBeforeLast('/').ifEmpty { ArchivePaths.ROOT }
+}
+
 class ArchiveViewModel : ViewModel() {
 
     private var _archive: Archive? = null
 
-    private val _files = MutableStateFlow<List<ArchiveFile>>(emptyList())
-    val files = _files.asStateFlow()
+    private val _folder = MutableStateFlow(FolderState())
+    val folder = _folder.asStateFlow()
     private val _stats = MutableStateFlow<ArchiveStats?>(null)
     val stats = _stats.asStateFlow()
 
@@ -45,16 +55,49 @@ class ArchiveViewModel : ViewModel() {
     )
 
 
-    private fun updateFiles() {
-        val archive = if (_archive == null) {
-            throw Exception("Archive is not open")
-        } else {
-            _archive!!
+    fun openFolder(name: String) {
+        val current = _folder.value
+        if (current.folders.any { it.folderName == name }) showFolder(current.prefix + name)
+    }
+
+    fun goUp() {
+        val current = _folder.value
+        if (current.path != ArchivePaths.ROOT) showFolder(current.parent)
+    }
+
+    /** Returns an inline validation error, or null on success. */
+    fun createFolder(input: String): String? {
+        val archive = checkNotNull(_archive)
+        if (!input.startsWith('/')) return "Start the path with /"
+        if (input.drop(1).split('/').any { it.isBlank() }) return "Enter a name after each /"
+        val path = try {
+            ArchivePaths.folder(input)
+        } catch (_: IllegalArgumentException) {
+            return "Invalid folder path"
         }
+        var parent = ArchivePaths.ROOT
+        for (segment in path.drop(1).split('/')) {
+            if (archive.find(parent, segment) != null) return "A file already uses this path"
+            parent = parent.trimEnd('/') + "/" + segment
+        }
+        val destination = path.substringBeforeLast('/').ifEmpty { ArchivePaths.ROOT }
+        if (path.substringAfterLast('/') in archive.list(destination).folders) {
+            return "This folder already exists"
+        }
+        archive.createFolder(path)
+        updateFiles(destination)
+        return null
+    }
 
+    private fun updateFiles(path: String = _folder.value.path) {
+        _stats.value = checkNotNull(_archive).getStats()
+        showFolder(path)
+    }
 
-        _stats.value = archive.getStats()
-        _files.value = archive.list().files.map {
+    private fun showFolder(path: String) {
+        val archive = checkNotNull(_archive)
+        val listing = archive.list(path)
+        val files = listing.files.map {
 
             val preview = if (it.preview == null) null
             else {
@@ -76,6 +119,7 @@ class ArchiveViewModel : ViewModel() {
                 size = it.size.toLong()
             )
         }
+        _folder.value = FolderState(path, listing.folders.map(::ArchiveFolder), files)
     }
 
     fun storageSummary(): String {
@@ -106,6 +150,7 @@ class ArchiveViewModel : ViewModel() {
 
     fun importFiles(resolver: ContentResolver, uris: List<Uri>) {
         val archive = _archive ?: return
+        val destination = _folder.value.path
         val limit = archive.maxFileSize
         viewModelScope.launch {
             var oversized = 0
@@ -116,7 +161,8 @@ class ArchiveViewModel : ViewModel() {
                     val file = withContext(Dispatchers.IO) { resolver.readImport(uri, limit) }
                     // Closing or switching archives while the provider is reading cancels this batch.
                     if (_archive !== archive) return@launch
-                    archive.put("/", file.name, file.type, file.content, file.preview)
+                    require(file.name !in archive.list(destination).folders)
+                    archive.put(destination, file.name, file.type, file.content, file.preview)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: CapacityException) {
@@ -134,14 +180,9 @@ class ArchiveViewModel : ViewModel() {
         }
     }
 
-    fun getFile(fileName: String): ByteArray {
-        val archive = if (_archive == null) {
-            throw Exception("Archive is not open")
-        } else {
-            _archive!!
-        }
-
-        return archive.read("/", fileName)
+    fun getFile(filePath: String): ByteArray {
+        val parent = filePath.substringBeforeLast('/', "").ifEmpty { ArchivePaths.ROOT }
+        return checkNotNull(_archive).read(parent, filePath.substringAfterLast('/'))
     }
 
     fun isArchiveOpen(): Boolean {
@@ -156,7 +197,7 @@ class ArchiveViewModel : ViewModel() {
         val ver = _archive!!.publish()
         _archive = null
         _stats.value = null
-        _files.value = emptyList()
+        _folder.value = FolderState()
         clearImportError()
         return ver.sequenceNumber
     }

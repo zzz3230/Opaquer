@@ -32,7 +32,6 @@ fun AppNavigation(viewModel: ArchiveViewModel) {
                 onBack = { navController.popBackStack() },
                 onOpenImageViewScreen = { filePath ->
                     navController.navigate(Screen.ImageViewScreen(filePath))
-                    println("navigate to ImageViewScreen($filePath) from BrowserScreen")
                 }
             )
         }

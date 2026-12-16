@@ -14,11 +14,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.fragment.app.FragmentActivity
 import com.opaquer_app.opaquer.model.ArchiveViewModel
 import com.opaquer_app.opaquer.ui.entry.GreetingRoute
 import com.opaquer_app.opaquer.ui.theme.OpaquerTheme
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
 
     private val viewModel: ArchiveViewModel by viewModels()
 

@@ -7,6 +7,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,6 +22,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteDefaults
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
@@ -27,6 +31,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -55,10 +60,10 @@ import com.opaquer_app.opaquer.ui.theme.StandardFontSize
 fun FilePreviewCard(
     fileName: String,
     preview: ArchiveFilePreview? = null,
-    type: String = "image/png",
-    size: Long = 1L,
+    type: String = "",
+    size: Long = 0L,
     isFolder: Boolean,
-    onOpen: () -> Unit = {}
+    onOpen: (() -> Unit)? = null
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -66,16 +71,14 @@ fun FilePreviewCard(
         modifier = Modifier
             .fillMaxWidth()
             .padding(5.dp)
-            .clickable {
-                onOpen()
-            }
+            .then(if (onOpen != null) Modifier.clickable(onClick = onOpen) else Modifier)
             .padding(5.dp)
     ) {
 
         Image(
             painter =
                 if (isFolder) painterResource(R.drawable.baseline_folder_24_orange)
-                else preview?.painter ?: painterResource(R.drawable.cat),
+                else preview?.painter ?: painterResource(R.drawable.ic_file),
             contentDescription = "",
             modifier = Modifier
                 .size(56.dp)
@@ -97,7 +100,7 @@ fun FilePreviewCard(
                 fontSize = StandardFontSize,
             )
             Text(
-                "$type, $size bytes",
+                if (isFolder) "Folder" else "$type, $size bytes",
                 fontSize = SmallFontSize,
                 color = Pink40
             )
@@ -105,7 +108,8 @@ fun FilePreviewCard(
 
 
         Button(
-            onClick = onOpen,
+            enabled = onOpen != null,
+            onClick = { onOpen?.invoke() },
             shape = androidx.compose.foundation.shape.RoundedCornerShape(5.dp),
         ) {
             Image(
@@ -161,7 +165,8 @@ fun ArchiveFileList(
     Column(
         modifier = modifier
             .padding(2.dp)
-            .fillMaxSize(),
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.Center
     ) {
         Text(archiveName)
@@ -173,7 +178,9 @@ fun ArchiveFileList(
                 file.type,
                 file.size,
                 isFolder = false,
-                onOpen = { onOpenImageViewScreen(file.fileName) }
+                onOpen = if (file.type.startsWith("image/") && file.preview != null) {
+                    { onOpenImageViewScreen(file.fileName) }
+                } else null
             )
         }
         for (folder in folders) {
@@ -215,7 +222,8 @@ fun BrowserScreen(
     onOpenImageViewScreen: (String) -> Unit,
     archiveName: String = "Archive",
     files: List<ArchiveFile> = emptyList(),
-    folders: List<ArchiveFolder> = emptyList()
+    folders: List<ArchiveFolder> = emptyList(),
+    snackbarHost: SnackbarHostState = remember { SnackbarHostState() }
 ) {
     var selectedTab by rememberSaveable { mutableStateOf(BrowserTab.BROWSER) }
 
@@ -276,6 +284,7 @@ fun BrowserScreen(
             ) {
                 Text("+", fontSize = 28.sp)
             }
+            SnackbarHost(snackbarHost, Modifier.align(Alignment.BottomCenter))
         }
     }
 }
@@ -316,15 +325,18 @@ fun BrowserRoute(
     val filePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetMultipleContents()
     ) { uris ->
-        uris.forEach { uri ->
-            val bytes = ctx.contentResolver.openInputStream(uri)?.readBytes()
-            if (bytes != null) {
-                viewModel.addFile(uri.lastPathSegment!!, bytes)
-            }
-        }
+        viewModel.importFiles(ctx.applicationContext.contentResolver, uris)
     }
 
     val files by viewModel.files.collectAsStateWithLifecycle()
+    val snackbarHost = remember { SnackbarHostState() }
+    val error by viewModel.importError.collectAsStateWithLifecycle()
+    LaunchedEffect(error) {
+        error?.let {
+            snackbarHost.showSnackbar(it)
+            viewModel.clearImportError()
+        }
+    }
 
     BrowserScreen(
         onBack,
@@ -333,6 +345,7 @@ fun BrowserRoute(
         },
         onOpenImageViewScreen = onOpenImageViewScreen,
         archiveName = viewModel.getArchiveName(),
-        files = files
+        files = files,
+        snackbarHost = snackbarHost
     )
 }

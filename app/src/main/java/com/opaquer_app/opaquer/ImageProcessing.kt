@@ -8,7 +8,7 @@ fun createThumbnail(
     bytes: ByteArray,
     maxSize: Int = 128,
     quality: Int = 80
-): ByteArray {
+): ByteArray? {
     require(maxSize > 0)
 
     val options = BitmapFactory.Options().apply {
@@ -18,9 +18,7 @@ fun createThumbnail(
     // Получаем размеры без загрузки пикселей
     BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
 
-    require(options.outWidth > 0 && options.outHeight > 0) {
-        "Invalid image"
-    }
+    if (options.outWidth <= 0 || options.outHeight <= 0) return null
 
     // Вычисляем коэффициент уменьшения
     var sampleSize = 1
@@ -39,7 +37,7 @@ fun createThumbnail(
 
     val bitmap = BitmapFactory.decodeByteArray(
         bytes, 0, bytes.size, options
-    ) ?: throw IllegalArgumentException("Invalid image")
+    ) ?: return null
 
     val scale = minOf(
         maxSize.toFloat() / bitmap.width,
@@ -55,7 +53,8 @@ fun createThumbnail(
     )
 
     return ByteArrayOutputStream().use { output ->
-        thumbnail.compress(Bitmap.CompressFormat.JPEG, quality, output)
-        output.toByteArray()
+        if (thumbnail.compress(Bitmap.CompressFormat.JPEG, quality, output))
+            output.toByteArray()
+        else null
     }
 }

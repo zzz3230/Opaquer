@@ -1,17 +1,24 @@
 package com.opaquer_app.opaquer.model
 
+import android.content.ContentResolver
 import android.graphics.BitmapFactory
+import android.net.Uri
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.lifecycle.ViewModel
-import com.opaquer_app.opaquer.createThumbnail
+import androidx.lifecycle.viewModelScope
+import com.opaquer_app.opaquer.readImport
 import com.opaquer_app.opaquerlib.archive.Archive
-import com.opaquer_app.opaquerlib.archive.PreviewInput
+import com.opaquer_app.opaquerlib.core.CapacityException
 import com.opaquer_app.opaquerlib.crypto.CryptoSuite
 import com.opaquer_app.opaquerlib.crypto.JdkChaCha20Poly1305
 import com.opaquer_app.opaquerlib.store.BlobStore
 import com.opaquer_app.opaquerlib.store.InMemoryBlobStore
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.asStateFlow
 import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.PBEKeySpec
@@ -86,24 +93,41 @@ class ArchiveViewModel : ViewModel() {
         updateFiles()
     }
 
-    fun addFile(fileName: String, bytes: ByteArray) {
-        val archive = if (_archive == null) {
-            throw Exception("Archive is not open")
-        } else {
-            _archive!!
+    private val _importError = MutableStateFlow<String?>(null)
+    val importError = _importError.asStateFlow()
+
+    fun clearImportError() {
+        _importError.value = null
+    }
+
+    fun importFiles(resolver: ContentResolver, uris: List<Uri>) {
+        val archive = _archive ?: return
+        val limit = archive.maxFileSize
+        viewModelScope.launch {
+            var oversized = 0
+            var failed = 0
+            for (uri in uris) {
+                if (_archive !== archive) return@launch
+                try {
+                    val file = withContext(Dispatchers.IO) { resolver.readImport(uri, limit) }
+                    // Closing or switching archives while the provider is reading cancels this batch.
+                    if (_archive !== archive) return@launch
+                    archive.put("/", file.name, file.type, file.content, file.preview)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: CapacityException) {
+                    oversized++
+                } catch (_: Exception) {
+                    failed++
+                }
+            }
+            if (_archive !== archive) return@launch
+            if (uris.size > oversized + failed) updateFiles()
+            _importError.value = buildList {
+                if (oversized > 0) add("Too large: $oversized (limit $limit bytes)")
+                if (failed > 0) add("Failed to import: $failed")
+            }.joinToString("\n").ifEmpty { null }
         }
-
-        val preview = PreviewInput("image/jpeg", createThumbnail(bytes))
-
-        archive.put(
-            "/", fileName, "image/png",
-            content = bytes,
-            preview = preview
-        )
-
-        println("Added file $fileName")
-
-        updateFiles()
     }
 
     fun getFile(fileName: String): ByteArray {
@@ -127,6 +151,7 @@ class ArchiveViewModel : ViewModel() {
     fun closeArchive(): Long {
         val ver = _archive!!.publish()
         _archive = null
+        clearImportError()
         return ver.sequenceNumber
     }
 }

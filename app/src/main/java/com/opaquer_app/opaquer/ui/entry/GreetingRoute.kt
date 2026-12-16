@@ -182,7 +182,7 @@ fun GreetingRoute(
             viewModel.createArchive(password)
             onOpenArchiveScreen()
         },
-        viewModel.getStats()
+        viewModel.storageSummary()
     )
 
 }

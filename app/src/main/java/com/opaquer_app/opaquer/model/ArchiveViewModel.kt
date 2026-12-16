@@ -9,6 +9,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.opaquer_app.opaquer.readImport
 import com.opaquer_app.opaquerlib.archive.Archive
+import com.opaquer_app.opaquerlib.archive.ArchiveStats
 import com.opaquer_app.opaquerlib.core.CapacityException
 import com.opaquer_app.opaquerlib.crypto.CryptoSuite
 import com.opaquer_app.opaquerlib.crypto.JdkChaCha20Poly1305
@@ -29,6 +30,8 @@ class ArchiveViewModel : ViewModel() {
 
     private val _files = MutableStateFlow<List<ArchiveFile>>(emptyList())
     val files = _files.asStateFlow()
+    private val _stats = MutableStateFlow<ArchiveStats?>(null)
+    val stats = _stats.asStateFlow()
 
     val demoBlobStore: BlobStore = InMemoryBlobStore()
 
@@ -50,6 +53,7 @@ class ArchiveViewModel : ViewModel() {
         }
 
 
+        _stats.value = archive.getStats()
         _files.value = archive.list().files.map {
 
             val preview = if (it.preview == null) null
@@ -74,7 +78,7 @@ class ArchiveViewModel : ViewModel() {
         }
     }
 
-    fun getStats(): String {
+    fun storageSummary(): String {
         return "Blobs: ${demoBlobStore.blobsCount()}\n Size: ${demoBlobStore.totalSize()}"
     }
 
@@ -151,6 +155,8 @@ class ArchiveViewModel : ViewModel() {
     fun closeArchive(): Long {
         val ver = _archive!!.publish()
         _archive = null
+        _stats.value = null
+        _files.value = emptyList()
         clearImportError()
         return ver.sequenceNumber
     }

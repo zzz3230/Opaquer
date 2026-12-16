@@ -1,5 +1,6 @@
 package com.opaquer_app.opaquer.ui.workspace
 
+import com.opaquer_app.opaquerlib.archive.ArchiveStats
 import android.annotation.SuppressLint
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -151,7 +152,7 @@ fun Previewer() {
 
 enum class BrowserTab(val label: String, val iconRes: Int) {
     BROWSER("Browser", R.drawable.ic_home),
-    SETTINGS("Settings", R.drawable.ic_favorite)
+    SETTINGS("Settings", R.drawable.ic_settings)
 }
 
 @Composable
@@ -192,28 +193,6 @@ fun ArchiveFileList(
     }
 }
 
-@Composable
-fun SettingsScreenContent(
-    modifier: Modifier = Modifier
-) {
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(16.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Text(
-            text = "Settings",
-            fontSize = StandardFontSize,
-            style = TextStyle(
-                brush = Brush.linearGradient(
-                    colors = listOf(Cyan, Color.Blue, Color.Magenta)
-                )
-            )
-        )
-    }
-}
 
 @Composable
 fun BrowserScreen(
@@ -223,6 +202,7 @@ fun BrowserScreen(
     archiveName: String = "Archive",
     files: List<ArchiveFile> = emptyList(),
     folders: List<ArchiveFolder> = emptyList(),
+    stats: ArchiveStats? = null,
     snackbarHost: SnackbarHostState = remember { SnackbarHostState() }
 ) {
     var selectedTab by rememberSaveable { mutableStateOf(BrowserTab.BROWSER) }
@@ -273,10 +253,10 @@ fun BrowserScreen(
                     folders = folders,
                     onOpenImageViewScreen = onOpenImageViewScreen
                 )
-                BrowserTab.SETTINGS -> SettingsScreenContent()
+                BrowserTab.SETTINGS -> stats?.let { SettingsScreenContent(it) }
             }
 
-            FloatingActionButton(
+            if (selectedTab == BrowserTab.BROWSER) FloatingActionButton(
                 onClick = onAddFileClick,
                 modifier = Modifier
                     .padding(32.dp)
@@ -328,6 +308,8 @@ fun BrowserRoute(
         viewModel.importFiles(ctx.applicationContext.contentResolver, uris)
     }
 
+    val stats by viewModel.stats.collectAsStateWithLifecycle()
+    if (!viewModel.isArchiveOpen()) return
     val files by viewModel.files.collectAsStateWithLifecycle()
     val snackbarHost = remember { SnackbarHostState() }
     val error by viewModel.importError.collectAsStateWithLifecycle()
@@ -346,6 +328,7 @@ fun BrowserRoute(
         onOpenImageViewScreen = onOpenImageViewScreen,
         archiveName = viewModel.getArchiveName(),
         files = files,
+        stats = stats,
         snackbarHost = snackbarHost
     )
 }

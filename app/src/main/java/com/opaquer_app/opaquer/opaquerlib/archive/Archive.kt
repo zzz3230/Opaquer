@@ -242,6 +242,22 @@ class Archive private constructor(
             f.copy(blobRef = relocate(f.blobRef), preview = f.preview?.let { it.copy(blobRef = relocate(it.blobRef)) })
         }
 
+        val block = index(seq, nextFiles, objects.build())
+        return block to UserdataCodec.encode(block)
+    }
+
+    /** Local IDs have fixed width, so measuring the index needs no preview copies. */
+    fun getStats(): ArchiveStats {
+        val block = if (dirty) index(mark.sequenceNumber + 1, files.values.toList(), DataBlock.EMPTY)
+                    else published.copy(objects = DataBlock.EMPTY)
+        return archiveStats(
+            block, sealer.payloadCapacity, config.blockSize, maxFileSize,
+            mark.sequenceNumber, dirty, block.deletes.count { it.block !in confirmedDeletes },
+            store.blobsCount(), store.totalSize(), published.files.sumOf { it.size.toLong() }
+        )
+    }
+
+    private fun index(seq: Long, nextFiles: List<UserdataFile>, objects: DataBlock): UserdataBlock {
         val window = config.versionWindow
         val nextPacks = remoteBlocks(nextFiles)
         val dropped = ((remoteBlocks(published.files) + uploadedPacks) - nextPacks).sorted()
@@ -250,15 +266,14 @@ class Archive private constructor(
             // The version leaving the window is queued too, so a failed delete is retried later
             listOfNotNull((seq - window).takeIf { it >= 0 }?.let { PendingDelete(keys.userdataId(it), it + 1) })
 
-        val block = UserdataBlock(
+        return UserdataBlock(
             header = UserdataHeader(containerName, seq, publishedHash),
             files = nextFiles,
             folders = folders.sorted(),
             deletes = deletes.distinctBy { it.block },
             packKeys = nextPacks.sorted().map { PackKey(it, packKeys.getValue(it)) },
-            objects = objects.build(),
+            objects = objects,
         )
-        return block to UserdataCodec.encode(block)
     }
 
     /** Moves inline previews into packs, oldest first, until about [overflow] bytes are freed. */

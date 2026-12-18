@@ -2,13 +2,16 @@ package com.opaquer_app.opaquer.model
 
 import com.opaquer_app.opaquerlib.core.ArchivePaths
 import android.content.ContentResolver
+import android.content.Intent
 import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.opaquer_app.opaquer.readImport
+import com.opaquer_app.opaquer.service.ArchiveService
 import com.opaquer_app.opaquerlib.archive.Archive
 import com.opaquer_app.opaquerlib.archive.ArchiveStats
 import com.opaquer_app.opaquerlib.core.CapacityException
@@ -34,7 +37,10 @@ data class FolderState(
     val parent get() = path.substringBeforeLast('/').ifEmpty { ArchivePaths.ROOT }
 }
 
-class ArchiveViewModel : ViewModel() {
+class ArchiveViewModel(
+    val onStartArchiveService: () -> Unit,
+    val onStopArchiveService: () -> Unit
+) : ViewModel() {
 
     private var _archive: Archive? = null
 
@@ -92,6 +98,18 @@ class ArchiveViewModel : ViewModel() {
     private fun updateFiles(path: String = _folder.value.path) {
         _stats.value = checkNotNull(_archive).getStats()
         showFolder(path)
+
+        controlArchiveService()
+    }
+
+    private fun controlArchiveService(){
+        val archive = checkNotNull(_archive)
+        if(archive.dirty){
+            onStartArchiveService()
+        }
+        else{
+            onStopArchiveService()
+        }
     }
 
     private fun showFolder(path: String) {
@@ -180,6 +198,12 @@ class ArchiveViewModel : ViewModel() {
         }
     }
 
+    fun getFileInfo(filePath: String): ArchiveFile? {
+        val parent = filePath.substringBeforeLast('/', "").ifEmpty { ArchivePaths.ROOT }
+        val file = _archive?.find(parent, filePath.substringAfterLast('/')) ?: return null
+        return ArchiveFile(file.name, null, file.type, file.size.toLong())
+    }
+
     fun getFile(filePath: String): ByteArray {
         val parent = filePath.substringBeforeLast('/', "").ifEmpty { ArchivePaths.ROOT }
         return checkNotNull(_archive).read(parent, filePath.substringAfterLast('/'))
@@ -195,6 +219,7 @@ class ArchiveViewModel : ViewModel() {
 
     fun closeArchive(): Long {
         val ver = _archive!!.publish()
+        controlArchiveService()
         _archive = null
         _stats.value = null
         _folder.value = FolderState()

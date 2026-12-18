@@ -151,7 +151,7 @@ enum class BrowserTab(val label: String, val iconRes: Int) {
 fun ArchiveFileList(
     folder: FolderState,
     onOpenFolder: (String) -> Unit,
-    onOpenImageViewScreen: (String) -> Unit,
+    onOpenFile: (String) -> Unit,
 ) {
     key(folder.path) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 100.dp)) {
@@ -165,9 +165,7 @@ fun ArchiveFileList(
                 FilePreviewCard(
                     file.fileName, file.preview, file.type, file.size,
                     isFolder = false,
-                    onOpen = if (file.type.startsWith("image/") && file.preview != null) {
-                        { onOpenImageViewScreen(folder.prefix + file.fileName) }
-                    } else null
+                    onOpen = { onOpenFile(folder.prefix + file.fileName) }
                 )
             }
         }
@@ -178,7 +176,7 @@ fun ArchiveFileList(
 fun BrowserScreen(
     onExit: () -> Unit,
     onAddFileClick: () -> Unit,
-    onOpenImageViewScreen: (String) -> Unit,
+    onOpenFile: (String) -> Unit,
     archiveName: String = "Archive",
     folder: FolderState = FolderState(),
     onOpenFolder: (String) -> Unit = {},
@@ -237,7 +235,7 @@ fun BrowserScreen(
                 BrowserTab.BROWSER -> {
                     Column(Modifier.fillMaxSize().statusBarsPadding()) {
                         FolderHeader(archiveName, folder.path, onUp, onExit)
-                        ArchiveFileList(folder, onOpenFolder, onOpenImageViewScreen)
+                        ArchiveFileList(folder, onOpenFolder, onOpenFile)
                     }
                     AddMenu(folder.prefix, onAddFileClick, onCreateFolder)
                 }
@@ -252,7 +250,7 @@ fun BrowserScreen(
 fun BrowserRoute(
     viewModel: ArchiveViewModel,
     onBack: () -> Unit,
-    onOpenImageViewScreen: (String) -> Unit
+    onOpenFile: (String) -> Unit
 ) {
 
     LaunchedEffect(Unit) {
@@ -291,7 +289,7 @@ fun BrowserRoute(
         onAddFileClick = {
             filePicker.launch("*/*")
         },
-        onOpenImageViewScreen = onOpenImageViewScreen,
+        onOpenFile = onOpenFile,
         archiveName = viewModel.getArchiveName(),
         folder = folder,
         onOpenFolder = viewModel::openFolder,

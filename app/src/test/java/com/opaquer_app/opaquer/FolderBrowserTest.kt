@@ -32,6 +32,23 @@ class FolderBrowserTest {
         assertEquals("three", vm.folder.value.folders.single().folderName)
     }
 
+    @Test fun fileDetailsUseFullPathWithoutRequiringAPreview() {
+        val key = Archive.deriveRootKey(vm.crypto, ByteArray(32), password)
+        val archive = Archive.create(vm.demoBlobStore, vm.crypto, key)
+        archive.put("/", "data", "text/plain", byteArrayOf(1))
+        archive.put("/child", "data", "application/octet-stream", byteArrayOf())
+        archive.publish()
+        vm.openArchive(password, ByteArray(32))
+        val file = requireNotNull(vm.getFileInfo("/child/data"))
+        assertEquals("data", file.fileName)
+        assertEquals(0L, file.size)
+        assertEquals("application/octet-stream", file.type)
+        assertEquals("text/plain", vm.getFileInfo("/data")?.type)
+        assertNull(vm.getFileInfo("/missing"))
+        vm.closeArchive()
+        assertNull(vm.getFileInfo("/data"))
+    }
+
     @Test fun rejectInvalidPathsAndReadByFullPath() {
         val key = Archive.deriveRootKey(vm.crypto, ByteArray(32), password)
         val archive = Archive.create(vm.demoBlobStore, vm.crypto, key)

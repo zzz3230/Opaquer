@@ -12,18 +12,18 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.tooling.preview.Preview
 import com.opaquer_app.opaquer.R
-import com.opaquer_app.opaquer.model.ArchiveViewModel
+
 import com.opaquer_app.opaquer.ui.theme.OpaquerTheme
 
 
 @Composable
-fun ByteArrayImage(bytes: ByteArray) {
+fun ByteArrayImage(bytes: ByteArray, fallback: @Composable () -> Unit) {
     val bitmap = remember(bytes) {
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
             ?.asImageBitmap()
     }
 
-    if (bitmap != null) {
+    if (bitmap == null) fallback() else {
         Image(
             bitmap = bitmap,
             contentDescription = null
@@ -47,13 +47,4 @@ fun ImageViewScreen(image: ImageBitmap){
         bitmap = image,
         contentDescription = null
     )
-}
-
-@Composable
-fun ImageViewRoute(viewModel: ArchiveViewModel, fileName: String){
-    val bytes = remember(fileName) {
-        viewModel.getFile(fileName)
-    }
-
-    ByteArrayImage(bytes)
 }

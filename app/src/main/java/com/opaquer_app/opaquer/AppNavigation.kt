@@ -8,7 +8,7 @@ import androidx.navigation.toRoute
 import com.opaquer_app.opaquer.model.ArchiveViewModel
 import com.opaquer_app.opaquer.ui.entry.GreetingRoute
 import com.opaquer_app.opaquer.ui.workspace.BrowserRoute
-import com.opaquer_app.opaquer.ui.workspace.ImageViewRoute
+import com.opaquer_app.opaquer.ui.workspace.FileViewRoute
 
 
 @Composable
@@ -30,15 +30,15 @@ fun AppNavigation(viewModel: ArchiveViewModel) {
             BrowserRoute(
                 viewModel,
                 onBack = { navController.popBackStack() },
-                onOpenImageViewScreen = { filePath ->
-                    navController.navigate(Screen.ImageViewScreen(filePath))
+                onOpenFile = { filePath ->
+                    navController.navigate(Screen.FileViewScreen(filePath))
                 }
             )
         }
 
-        composable<Screen.ImageViewScreen> {
-            val args = it.toRoute<Screen.ImageViewScreen>()
-            ImageViewRoute(viewModel, args.filePath)
+        composable<Screen.FileViewScreen> {
+            val args = it.toRoute<Screen.FileViewScreen>()
+            FileViewRoute(viewModel, args.filePath) { navController.popBackStack() }
         }
     }
 }

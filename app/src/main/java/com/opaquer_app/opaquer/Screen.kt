@@ -11,7 +11,7 @@ sealed interface Screen{
     data object ArchiveBrowser : Screen
 
     @Serializable
-    data class ImageViewScreen (
+    data class FileViewScreen (
         val filePath: String
     ) : Screen
 }

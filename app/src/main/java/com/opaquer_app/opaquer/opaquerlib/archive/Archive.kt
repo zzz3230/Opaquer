@@ -66,7 +66,8 @@ class Archive private constructor(
     private var localObjects = ArrayList<ByteArray>()
     // Keys of every pack the working state may reference, including packs made in this session
     private val packKeys = HashMap<BlockIndex, ByteArray>()
-    private var dirty = false
+    var dirty = false
+        private set
 
     private var openPack: OpenPack? = null
     // Packs uploaded since the last publish; no published version references them yet

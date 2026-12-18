@@ -1,6 +1,11 @@
 package com.opaquer_app.opaquer
 
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -15,20 +20,158 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import com.opaquer_app.opaquer.model.ArchiveViewModel
+import com.opaquer_app.opaquer.service.ArchiveService
 import com.opaquer_app.opaquer.ui.entry.GreetingRoute
 import com.opaquer_app.opaquer.ui.theme.OpaquerTheme
 
 class MainActivity : FragmentActivity() {
 
-    private val viewModel: ArchiveViewModel by viewModels()
+    private val viewModel: ArchiveViewModel by viewModels{
+        viewModelFactory {
+            initializer {
+                ArchiveViewModel(
+                    onStartArchiveService = {
+                        startForegroundService(
+                            Intent(
+                                this@MainActivity,
+                                ArchiveService::class.java
+                            )
+                        )
+                    },
+                    onStopArchiveService = {
+                        stopService(
+                            Intent(
+                                this@MainActivity,
+                                ArchiveService::class.java
+                            )
+                        )
+                    }
+                )
+            }
+        }
+    }
+
+    private fun logLifecycle(event: String) {
+        Log.d("Lifecycle", "$event: activity=${hashCode()}, task=$taskId")
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        logLifecycle("onCreate")
+
+        handleIntent(intent)
+
         enableEdgeToEdge()
         setContent {
             OpaquerTheme {
                 OpaquerApp(viewModel)
+            }
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED
+            ) {
+                requestPermissions(
+                    arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                    100
+                )
+            }
+        }
+    }
+
+    override fun onRestart() {
+        super.onRestart()
+        logLifecycle("onRestart")
+    }
+
+    override fun onStart() {
+        super.onStart()
+        logLifecycle("onStart")
+    }
+
+    override fun onResume() {
+        super.onResume()
+        logLifecycle("onResume")
+    }
+
+    override fun onPause() {
+        super.onPause()
+        logLifecycle("onPause")
+    }
+
+    override fun onStop() {
+        super.onStop()
+        logLifecycle("onStop")
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        logLifecycle("onDestroy")
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        logLifecycle("onWindowFocusChanged($hasFocus)")
+    }
+
+    override fun onTopResumedActivityChanged(isTopResumedActivity: Boolean) {
+        super.onTopResumedActivityChanged(isTopResumedActivity)
+        logLifecycle("onTopResumedActivityChanged($isTopResumedActivity)")
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        logLifecycle("onNewIntent")
+
+
+        setIntent(intent)
+        handleIntent(intent)
+    }
+
+    private fun handleIntent(intent: Intent){
+        when (intent.action) {
+            Intent.ACTION_SEND -> {
+
+            }
+            Intent.ACTION_SEND_MULTIPLE -> {
+
+            }
+        }
+        debugIntent(intent)
+    }
+
+    @Suppress("DEPRECATION")
+    fun debugIntent(intent: Intent) {
+        Log.d("ShareDebug", "Action: ${intent.action}")
+        Log.d("ShareDebug", "Type: ${intent.type}")
+        Log.d("ShareDebug", "Data: ${intent.data}")
+        Log.d("ShareDebug", "Flags: ${intent.flags}")
+        Log.d("ShareDebug", "Categories: ${intent.categories}")
+        Log.d("ShareDebug", "DataString: ${intent.dataString}")
+
+        intent.extras?.let { extras ->
+            for (key in extras.keySet()) {
+                val value = extras.get(key)
+
+                Log.d(
+                    "ShareDebug",
+                    "$key = $value (${value?.javaClass?.name})"
+                )
+            }
+        }
+
+        intent.clipData?.let { clip ->
+            for (i in 0 until clip.itemCount) {
+                val item = clip.getItemAt(i)
+
+                Log.d("ShareDebug", "ClipData[$i]:")
+                Log.d("ShareDebug", "  URI: ${item.uri}")
+                Log.d("ShareDebug", "  Text: ${item.text}")
+                Log.d("ShareDebug", "  HTML: ${item.htmlText}")
             }
         }
     }

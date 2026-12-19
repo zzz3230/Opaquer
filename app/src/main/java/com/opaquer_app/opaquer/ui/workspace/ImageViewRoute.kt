@@ -1,50 +1,119 @@
 package com.opaquer_app.opaquer.ui.workspace
 
 import android.graphics.BitmapFactory
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.center
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.imageResource
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.toSize
 import com.opaquer_app.opaquer.R
-
 import com.opaquer_app.opaquer.ui.theme.OpaquerTheme
 
+@Composable
+fun ByteArrayImage(bytes: ByteArray, name: String, onBack: () -> Unit, fallback: @Composable () -> Unit) {
+    val bitmap = remember(bytes) {
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+    }
+    if (bitmap == null) fallback() else ImageViewScreen(bitmap, name, onBack)
+}
 
 @Composable
-fun ByteArrayImage(bytes: ByteArray, fallback: @Composable () -> Unit) {
-    val bitmap = remember(bytes) {
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-            ?.asImageBitmap()
-    }
+private fun ImageViewScreen(image: ImageBitmap, name: String, onBack: () -> Unit) {
+    val dimensions = Size(image.width.toFloat(), image.height.toFloat())
+    var viewport by remember { mutableStateOf(IntSize.Zero) }
+    var transform by remember(image, viewport) { mutableStateOf(ImageTransform()) }
+    var controlsVisible by remember(image) { mutableStateOf(true) }
 
-    if (bitmap == null) fallback() else {
-        Image(
-            bitmap = bitmap,
-            contentDescription = null
-        )
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        Canvas(
+            Modifier.fillMaxSize()
+                .semantics { contentDescription = name }
+                .onSizeChanged { viewport = it }
+                .pointerInput(image, viewport) {
+                    detectTapGestures(
+                        onTap = { controlsVisible = !controlsVisible },
+                        onDoubleTap = { point ->
+                            val area = size.toSize()
+                            transform = if (transform.zoom > 1f) ImageTransform(angle = transform.angle)
+                            else transform.change(dimensions, area, point - area.center, zoomFactor = 3f)
+                        }
+                    )
+                }
+                .pointerInput(image, viewport) {
+                    detectTransformGestures { focus, pan, zoom, rotation ->
+                        val area = size.toSize()
+                        transform = transform.change(dimensions, area, focus - area.center, pan, zoom, rotation)
+                    }
+                }
+        ) {
+            val state = transform
+            val scale = state.scale(dimensions, size)
+            withTransform({
+                translate(state.offset.x, state.offset.y)
+                rotate(state.angle, center)
+                scale(scale, scale, center)
+            }) {
+                drawImage(image, topLeft = center - dimensions.center)
+            }
+        }
+
+        if (controlsVisible) {
+            Row(
+                Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.65f))
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                    .padding(horizontal = 4.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = onBack) {
+                    Icon(painterResource(R.drawable.ic_up_folder), stringResource(R.string.viewer_back), tint = Color.White)
+                }
+                Text(
+                    name, Modifier.weight(1f), color = Color.White, style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis
+                )
+                IconButton(onClick = {
+                    transform = transform.change(dimensions, viewport.toSize(), Offset.Zero, rotation = 90f)
+                }) {
+                    Icon(painterResource(R.drawable.ic_rotate), stringResource(R.string.viewer_rotate), tint = Color.White)
+                }
+                IconButton(onClick = { transform = ImageTransform() }) {
+                    Icon(painterResource(R.drawable.ic_fit), stringResource(R.string.viewer_reset), tint = Color.White)
+                }
+            }
+        }
     }
 }
 
 @Preview(showBackground = true, showSystemUi = true)
 @Composable
-fun ImageViewScreenPreviewer(){
-    OpaquerTheme{
-        Box(Modifier.statusBarsPadding()) {
-            ImageViewScreen(ImageBitmap.imageResource(R.drawable.cat))
-        }
+private fun ImageViewScreenPreviewer() {
+    OpaquerTheme {
+        ImageViewScreen(ImageBitmap.imageResource(R.drawable.cat), "cat.jpg") {}
     }
-}
-
-@Composable
-fun ImageViewScreen(image: ImageBitmap){
-    Image(
-        bitmap = image,
-        contentDescription = null
-    )
 }

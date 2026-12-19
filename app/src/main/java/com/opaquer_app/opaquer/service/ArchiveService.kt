@@ -3,11 +3,14 @@ package com.opaquer_app.opaquer.service
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
+import android.graphics.BitmapFactory
 import android.os.IBinder
 import android.util.Log
 import androidx.core.app.NotificationCompat
+import com.opaquer_app.opaquer.MainActivity
 import com.opaquer_app.opaquer.R
 
 
@@ -33,20 +36,39 @@ class ArchiveService : Service() {
             NotificationManager.IMPORTANCE_LOW
         )
 
+        val largeIcon = BitmapFactory.decodeResource(
+            resources,
+            R.drawable.cat
+        )
+
+        val intent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP
+        }
+
+        val pendingIntent = PendingIntent.getActivity(
+            this,
+            0,
+            intent,
+            PendingIntent.FLAG_IMMUTABLE
+        )
+
         notificationManager.createNotificationChannel(channel)
 
         notification = NotificationCompat.Builder(
             this,
             "archive_service"
         )
-            .setContentTitle("Шифрование архива")
-            .setContentText("Выполняется обработка файлов")
+            .setContentTitle("Unsaved changes")
+            .setContentText("Your archive has unsaved changes")
             .setSmallIcon(R.drawable.cat)
-            .setProgress(100, 65, false)
+            .setLargeIcon(largeIcon)
             .setOngoing(true)
             .setForegroundServiceBehavior(
                 NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE
             )
+            .setContentIntent(pendingIntent)
             .build()
 
     }

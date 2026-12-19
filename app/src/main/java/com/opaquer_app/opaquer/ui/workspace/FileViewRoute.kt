@@ -23,7 +23,7 @@ fun FileViewRoute(viewModel: ArchiveViewModel, filePath: String, onBack: () -> U
     }
     if (file.type.startsWith("image/", ignoreCase = true)) {
         val content = remember(viewModel, filePath) { viewModel.getFile(filePath) }
-        ByteArrayImage(content) { FileDetails(file, onBack) }
+        ByteArrayImage(content, file.fileName, onBack) { FileDetails(file, onBack) }
     } else {
         FileDetails(file, onBack)
     }

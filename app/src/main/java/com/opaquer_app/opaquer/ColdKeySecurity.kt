@@ -7,17 +7,15 @@ import android.security.keystore.KeyInfo
 import android.security.keystore.KeyProperties
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
+import kotlinx.coroutines.suspendCancellableCoroutine
 import java.security.KeyStore
+import java.security.MessageDigest
+import com.opaquer_app.opaquerlib.crypto.KEY_BYTES
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.GCMParameterSpec
-
-data class EncryptedColdKey(
-    val ciphertext: ByteArray,
-    val iv: ByteArray
-)
 
 object ColdKeySecurity {
     val KEY_ALIAS = "opaquer_master_key"
@@ -52,19 +50,19 @@ object ColdKeySecurity {
         return generator.generateKey()
     }
 
-    fun getMasterKey(): SecretKey {
+    fun getMasterKey(): SecretKey? {
         val keyStore = KeyStore.getInstance(KEYSTORE).apply {
             load(null)
         }
 
-        return keyStore.getKey(KEY_ALIAS, null) as SecretKey
+        return keyStore.getKey(KEY_ALIAS, null) as SecretKey?
     }
 
     private const val TRANSFORMATION = "AES/GCM/NoPadding"
 
     fun getEncryptionCipher(): Cipher {
         return Cipher.getInstance(TRANSFORMATION).apply {
-            init(Cipher.ENCRYPT_MODE, getMasterKey())
+            init(Cipher.ENCRYPT_MODE, getMasterKey() ?: generateMasterKey())
         }
     }
 
@@ -123,12 +121,35 @@ object ColdKeySecurity {
         )
     }
 
+    suspend fun saveColdKeyAsync(
+        activity: FragmentActivity,
+        coldKey: ByteArray,
+        keyName: String
+    ) : EncryptedColdKey {
+        return suspendCancellableCoroutine { cont ->
+            saveColdKey(
+                activity,
+                coldKey,
+                keyName,
+                { cont.resumeWith(Result.success(it)) },
+                { cont.resumeWith(Result.failure(Exception(it))) }
+            )
+        }
+    }
+
+    internal fun normalizeColdKey(coldKey: ByteArray): ByteArray {
+        require(coldKey.isNotEmpty()) { "Cold key must not be empty" }
+        return MessageDigest.getInstance("SHA-256").digest(coldKey)
+    }
+
     fun saveColdKey(
         activity: FragmentActivity,
         coldKey: ByteArray,
+        keyName: String,
         onSuccess: (EncryptedColdKey) -> Unit,
         onError: (String) -> Unit
     ) {
+        require(coldKey.size == KEY_BYTES) { "Expected a SHA-256 digest" }
         authenticate(
             activity = activity,
             cipher = getEncryptionCipher(),
@@ -138,12 +159,27 @@ object ColdKeySecurity {
                 onSuccess(
                     EncryptedColdKey(
                         ciphertext = encrypted,
-                        iv = cipher.iv
+                        iv = cipher.iv,
+                        name = keyName
                     )
                 )
             },
             onError = onError
         )
+    }
+
+    suspend fun loadColdKeyAsync(
+        activity: FragmentActivity,
+        encrypted: EncryptedColdKey
+    ) : ByteArray {
+        return suspendCancellableCoroutine { cont ->
+            loadColdKey(
+                activity = activity,
+                encrypted = encrypted,
+                onSuccess = { cont.resumeWith(Result.success(it)) },
+                onError = { cont.resumeWith(Result.failure(Exception(it))) }
+            )
+        }
     }
 
     fun loadColdKey(
@@ -156,10 +192,11 @@ object ColdKeySecurity {
             activity = activity,
             cipher = getDecryptionCipher(encrypted.iv),
             onSuccess = { cipher ->
-                val coldKey = cipher.doFinal(
-                    encrypted.ciphertext
-                )
-
+                val coldKey = try {
+                    cipher.doFinal(encrypted.ciphertext)
+                } catch (e: java.security.GeneralSecurityException) {
+                    return@authenticate onError("Cannot decrypt saved cold key")
+                }
                 onSuccess(coldKey)
             },
             onError = onError

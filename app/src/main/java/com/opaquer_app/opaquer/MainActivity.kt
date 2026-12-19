@@ -7,6 +7,7 @@ import android.os.Build
 import android.os.Bundle
 import android.util.Log
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
@@ -29,14 +30,16 @@ import com.opaquer_app.opaquer.ui.theme.OpaquerTheme
 
 class MainActivity : FragmentActivity() {
 
-    private val viewModel: ArchiveViewModel by viewModels{
+    private val viewModel: ArchiveViewModel by viewModels {
         viewModelFactory {
             initializer {
+                val context = applicationContext
+
                 ArchiveViewModel(
                     onStartArchiveService = {
                         startForegroundService(
                             Intent(
-                                this@MainActivity,
+                                context,
                                 ArchiveService::class.java
                             )
                         )
@@ -44,11 +47,12 @@ class MainActivity : FragmentActivity() {
                     onStopArchiveService = {
                         stopService(
                             Intent(
-                                this@MainActivity,
+                                context,
                                 ArchiveService::class.java
                             )
                         )
-                    }
+                    },
+                    noBackupFilesDir = context.noBackupFilesDir
                 )
             }
         }
@@ -64,7 +68,12 @@ class MainActivity : FragmentActivity() {
 
         handleIntent(intent)
 
-        enableEdgeToEdge()
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.light(
+                scrim = android.graphics.Color.TRANSPARENT,
+                darkScrim = android.graphics.Color.TRANSPARENT
+            )
+        )
         setContent {
             OpaquerTheme {
                 OpaquerApp(viewModel)
@@ -132,11 +141,12 @@ class MainActivity : FragmentActivity() {
         handleIntent(intent)
     }
 
-    private fun handleIntent(intent: Intent){
+    private fun handleIntent(intent: Intent) {
         when (intent.action) {
             Intent.ACTION_SEND -> {
 
             }
+
             Intent.ACTION_SEND_MULTIPLE -> {
 
             }
@@ -176,7 +186,6 @@ class MainActivity : FragmentActivity() {
         }
     }
 }
-
 
 
 //

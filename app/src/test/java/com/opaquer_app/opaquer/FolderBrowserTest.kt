@@ -6,11 +6,13 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class FolderBrowserTest {
-    private val vm = ArchiveViewModel()
+    @get:org.junit.Rule val files = org.junit.rules.TemporaryFolder()
+    private val vm by lazy { ArchiveViewModel({}, {}, files.root) }
     private val password = "test".toCharArray()
 
     @Test fun createNavigateAndReopen() {
-        vm.createArchive(password)
+        val coldKey = ColdKeySecurity.normalizeColdKey("my key".encodeToByteArray())
+        vm.createArchive(password, coldKey)
         assertNull(vm.createFolder("/one"))
         vm.openFolder("one")
         assertEquals("/one/", vm.folder.value.prefix)
@@ -23,7 +25,10 @@ class FolderBrowserTest {
         assertEquals("/other", vm.folder.value.path)
         assertEquals(4, vm.stats.value!!.folderCount)
         vm.closeArchive()
-        vm.openArchive(password, ByteArray(32))
+        assertFalse(vm.openArchive(password, ByteArray(32)))
+        assertFalse(vm.isArchiveOpen())
+        assertFalse(vm.openArchive("wrong".toCharArray(), coldKey))
+        assertTrue(vm.openArchive(password, coldKey))
         vm.goUp()
         assertTrue(vm.isArchiveOpen())
         assertEquals("/", vm.folder.value.path)

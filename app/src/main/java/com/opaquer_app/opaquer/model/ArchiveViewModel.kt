@@ -1,19 +1,26 @@
 package com.opaquer_app.opaquer.model
 
+import android.app.Activity
 import com.opaquer_app.opaquerlib.core.ArchivePaths
 import android.content.ContentResolver
 import android.content.Intent
 import android.graphics.BitmapFactory
 import android.net.Uri
+import androidx.compose.runtime.currentCompositionContext
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.opaquer_app.opaquer.ArchiveSession
+import com.opaquer_app.opaquer.ColdKeySecurity
+import com.opaquer_app.opaquer.EncryptedColdKey
 import com.opaquer_app.opaquer.readImport
 import com.opaquer_app.opaquer.service.ArchiveService
 import com.opaquer_app.opaquerlib.archive.Archive
 import com.opaquer_app.opaquerlib.archive.ArchiveStats
+import com.opaquer_app.opaquerlib.core.ArchiveNotFoundException
 import com.opaquer_app.opaquerlib.core.CapacityException
 import com.opaquer_app.opaquerlib.crypto.CryptoSuite
 import com.opaquer_app.opaquerlib.crypto.JdkChaCha20Poly1305
@@ -25,6 +32,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.asStateFlow
+import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption.ATOMIC_MOVE
+import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.PBEKeySpec
 
@@ -39,7 +50,8 @@ data class FolderState(
 
 class ArchiveViewModel(
     val onStartArchiveService: () -> Unit,
-    val onStopArchiveService: () -> Unit
+    val onStopArchiveService: () -> Unit,
+    private val noBackupFilesDir: File
 ) : ViewModel() {
 
     private var _archive: Archive? = null
@@ -59,6 +71,13 @@ class ArchiveViewModel(
             factory.generateSecret(spec).encoded
         }
     )
+
+    init {
+        _archive = ArchiveSession.archive
+        if (_archive != null)
+            updateFiles()
+
+    }
 
 
     fun openFolder(name: String) {
@@ -102,12 +121,11 @@ class ArchiveViewModel(
         controlArchiveService()
     }
 
-    private fun controlArchiveService(){
+    private fun controlArchiveService() {
         val archive = checkNotNull(_archive)
-        if(archive.dirty){
+        if (archive.dirty) {
             onStartArchiveService()
-        }
-        else{
+        } else {
             onStopArchiveService()
         }
     }
@@ -144,17 +162,27 @@ class ArchiveViewModel(
         return "Blobs: ${demoBlobStore.blobsCount()}\n Size: ${demoBlobStore.totalSize()}"
     }
 
-    fun openArchive(password: CharArray, coldKey: ByteArray) {
+    fun openArchive(password: CharArray, coldKey: ByteArray): Boolean {
         val rootKey = Archive.deriveRootKey(crypto, coldKey, password)
-        _archive = Archive.open(demoBlobStore, crypto, rootKey)
+
+        try {
+            _archive = Archive.open(demoBlobStore, crypto, rootKey)
+        } catch (ex: ArchiveNotFoundException) {
+            return false
+        }
+
+        ArchiveSession.archive = _archive
 
         updateFiles()
+
+        return true
     }
 
-    fun createArchive(password: CharArray) {
-        val coldKey = ByteArray(32) // Archive.newKey(crypto.random)
+    fun createArchive(password: CharArray, coldKey: ByteArray) {
         val rootKey = Archive.deriveRootKey(crypto, coldKey, password)
         _archive = Archive.create(demoBlobStore, crypto, rootKey)
+
+        ArchiveSession.archive = _archive
 
         updateFiles()
     }
@@ -224,6 +252,62 @@ class ArchiveViewModel(
         _stats.value = null
         _folder.value = FolderState()
         clearImportError()
+
+        ArchiveSession.archive = null
+
         return ver.sequenceNumber
+    }
+
+    private val coldKeyFile = File(noBackupFilesDir, "cold_key.enc")
+
+    suspend fun getEncryptedColdKey(): EncryptedColdKey? {
+        return withContext(Dispatchers.IO) {
+            synchronized(coldKeyFile) {
+                if (!coldKeyFile.exists()) return@withContext null
+                coldKeyFile.inputStream().buffered().use(EncryptedColdKey::deserialize)
+            }
+        }
+    }
+
+    suspend fun setEncryptedColdKey(key: EncryptedColdKey?) {
+        withContext(Dispatchers.IO) {
+            synchronized(coldKeyFile) {
+                if (key == null) {
+                    Files.deleteIfExists(coldKeyFile.toPath())
+                } else {
+                    val bytes = key.serialize()
+                    val temp = Files.createTempFile(noBackupFilesDir.toPath(), "cold_key", ".tmp")
+                    try {
+                        Files.write(temp, bytes)
+                        Files.move(temp, coldKeyFile.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
+                    } finally {
+                        Files.deleteIfExists(temp)
+                    }
+                }
+            }
+        }
+    }
+
+    suspend fun getColdKey(activity: FragmentActivity): ByteArray? {
+        return getEncryptedColdKey()?.let { ColdKeySecurity.loadColdKeyAsync(activity, it) }
+    }
+
+    suspend fun setColdKey(
+        activity: FragmentActivity,
+        name: String,
+        key: ByteArray
+    ): EncryptedColdKey {
+        return ColdKeySecurity.saveColdKeyAsync(activity, key, name)
+    }
+
+    suspend fun updateColdKey(activity: FragmentActivity, name: String?, key: ByteArray?) {
+        if (name == null && key == null) {
+            setEncryptedColdKey(null)
+        } else if (name != null && key != null) {
+            val enc = setColdKey(activity, name, key)
+            setEncryptedColdKey(enc)
+        } else {
+            throw IllegalArgumentException("Provide both cold key and name or neither")
+        }
     }
 }

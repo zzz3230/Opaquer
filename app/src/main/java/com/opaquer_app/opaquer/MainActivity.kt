@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -54,7 +55,8 @@ class MainActivity : FragmentActivity() {
                         )
                     },
                     noBackupFilesDir = context.noBackupFilesDir,
-                    storage = StoragePreferences(context)
+                    storage = StoragePreferences(context),
+                    contentResolver = context.contentResolver
                 )
             }
         }
@@ -68,7 +70,7 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         logLifecycle("onCreate")
 
-        handleIntent(intent)
+        if (savedInstanceState == null) handleIntent(intent)
 
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.light(
@@ -137,55 +139,20 @@ class MainActivity : FragmentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         logLifecycle("onNewIntent")
-
-
-        setIntent(intent)
         handleIntent(intent)
     }
 
     private fun handleIntent(intent: Intent) {
-        when (intent.action) {
-            Intent.ACTION_SEND -> {
-
-            }
-
-            Intent.ACTION_SEND_MULTIPLE -> {
-
-            }
+        if (intent.action != Intent.ACTION_SEND && intent.action != Intent.ACTION_SEND_MULTIPLE) return
+        val files = intent.sharedFilesOrNull()
+        if (files == null) {
+            Toast.makeText(this, "No supported files to import", Toast.LENGTH_SHORT).show()
+            return
         }
-        debugIntent(intent)
-    }
-
-    @Suppress("DEPRECATION")
-    fun debugIntent(intent: Intent) {
-        Log.d("ShareDebug", "Action: ${intent.action}")
-        Log.d("ShareDebug", "Type: ${intent.type}")
-        Log.d("ShareDebug", "Data: ${intent.data}")
-        Log.d("ShareDebug", "Flags: ${intent.flags}")
-        Log.d("ShareDebug", "Categories: ${intent.categories}")
-        Log.d("ShareDebug", "DataString: ${intent.dataString}")
-
-        intent.extras?.let { extras ->
-            for (key in extras.keySet()) {
-                val value = extras.get(key)
-
-                Log.d(
-                    "ShareDebug",
-                    "$key = $value (${value?.javaClass?.name})"
-                )
-            }
+        if (!viewModel.isArchiveOpen()) {
+            Toast.makeText(this, "Open your archive to import shared files", Toast.LENGTH_SHORT).show()
         }
-
-        intent.clipData?.let { clip ->
-            for (i in 0 until clip.itemCount) {
-                val item = clip.getItemAt(i)
-
-                Log.d("ShareDebug", "ClipData[$i]:")
-                Log.d("ShareDebug", "  URI: ${item.uri}")
-                Log.d("ShareDebug", "  Text: ${item.text}")
-                Log.d("ShareDebug", "  HTML: ${item.htmlText}")
-            }
-        }
+        viewModel.importSharedFiles(files)
     }
 }
 

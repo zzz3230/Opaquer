@@ -15,6 +15,7 @@ import androidx.lifecycle.viewModelScope
 import com.opaquer_app.opaquer.ArchiveSession
 import com.opaquer_app.opaquer.ColdKeySecurity
 import com.opaquer_app.opaquer.EncryptedColdKey
+import com.opaquer_app.opaquer.SharedFiles
 import com.opaquer_app.opaquer.readImport
 import com.opaquer_app.opaquerlib.archive.Archive
 import com.opaquer_app.opaquerlib.archive.ArchiveStats
@@ -50,7 +51,8 @@ class ArchiveViewModel(
     val onStopArchiveService: () -> Unit,
     private val noBackupFilesDir: File,
     private val storage: StoragePreferences? = null,
-    @Volatile private var store: BlobStore? = null
+    @Volatile private var store: BlobStore? = null,
+    private val contentResolver: ContentResolver? = null
 ) : ViewModel() {
 
     @Volatile private var _archive: Archive? = null
@@ -195,6 +197,7 @@ class ArchiveViewModel(
         if (storage != null) ArchiveSession.archive = _archive
 
         updateFiles()
+        importPendingShares()
 
         return true
     }
@@ -206,6 +209,30 @@ class ArchiveViewModel(
         if (storage != null) ArchiveSession.archive = _archive
 
         updateFiles()
+        importPendingShares()
+    }
+
+    // Access only under archiveIO, including when opening or creating the archive.
+    private val pendingShares = ArrayDeque<SharedFiles>()
+
+    internal fun importSharedFiles(files: SharedFiles) = viewModelScope.launch {
+        val destination = _folder.value.path
+        archiveIO {
+            val archive = _archive
+            if (archive == null) {
+                pendingShares.addLast(files)
+            } else {
+                importBatch(archive, destination, archive.maxFileSize, files.uris, files)
+            }
+        }
+    }
+
+    private fun importPendingShares() {
+        val archive = checkNotNull(_archive)
+        while (pendingShares.isNotEmpty()) {
+            val files = pendingShares.removeFirst()
+            importBatch(archive, ArchivePaths.ROOT, archive.maxFileSize, files.uris, files)
+        }
     }
 
     private val _importError = MutableStateFlow<String?>(null)
@@ -215,13 +242,13 @@ class ArchiveViewModel(
         _importError.value = null
     }
 
-    fun importFiles(resolver: ContentResolver, uris: List<Uri>) {
+    fun importFiles(uris: List<Uri>) {
         val archive = _archive ?: return
         val destination = _folder.value.path
         val limit = archive.maxFileSize
         viewModelScope.launch(Dispatchers.IO) {
             operations.withLock {
-                importBatch(archive, destination, limit, resolver, uris)
+                importBatch(archive, destination, limit, uris)
             }
         }
     }
@@ -230,17 +257,32 @@ class ArchiveViewModel(
         archive: Archive,
         destination: String,
         limit: Int,
-        resolver: ContentResolver,
-        uris: List<Uri>
+        uris: List<Uri>,
+        share: SharedFiles? = null
     ) {
+        val resolver = checkNotNull(contentResolver) { "File import requires a ContentResolver" }
         var oversized = 0
         var failed = 0
         for (uri in uris) {
             if (_archive !== archive) return
             try {
                 val file = resolver.readImport(uri, limit)
-                require(file.name !in archive.list(destination).folders)
-                archive.put(destination, file.name, file.type, file.content, file.preview)
+                val folders = archive.list(destination).folders
+                val name = if (share == null) {
+                    require(file.name !in folders)
+                    file.name
+                } else {
+                    // Incoming shares must never silently replace an existing entry.
+                    val original = ArchivePaths.name(file.name)
+                    val split = original.lastIndexOf('.').takeIf { it > 0 } ?: original.length
+                    var candidate = original
+                    var suffix = 1
+                    while (candidate in folders || archive.find(destination, candidate) != null) {
+                        candidate = original.take(split) + " (${suffix++})" + original.drop(split)
+                    }
+                    candidate
+                }
+                archive.put(destination, name, file.type, file.content, file.preview, note = share?.note)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: CapacityException) {

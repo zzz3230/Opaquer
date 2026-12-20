@@ -259,11 +259,10 @@ fun BrowserRoute(
     onOpenFile: (String) -> Unit
 ) {
 
-    val ctx = LocalContext.current
     val filePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetMultipleContents()
     ) { uris ->
-        viewModel.importFiles(ctx.applicationContext.contentResolver, uris)
+        viewModel.importFiles(uris)
     }
 
     val stats by viewModel.stats.collectAsStateWithLifecycle()

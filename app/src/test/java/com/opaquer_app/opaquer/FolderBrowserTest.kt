@@ -7,7 +7,8 @@ import org.junit.Test
 
 class FolderBrowserTest {
     @get:org.junit.Rule val files = org.junit.rules.TemporaryFolder()
-    private val vm by lazy { ArchiveViewModel({}, {}, files.root) }
+    private val store = com.opaquer_app.opaquerlib.store.InMemoryBlobStore()
+    private val vm by lazy { ArchiveViewModel({}, {}, files.root, store = store) }
     private val password = "test".toCharArray()
 
     @Test fun createNavigateAndReopen() {
@@ -39,7 +40,7 @@ class FolderBrowserTest {
 
     @Test fun fileDetailsUseFullPathWithoutRequiringAPreview() {
         val key = Archive.deriveRootKey(vm.crypto, ByteArray(32), password)
-        val archive = Archive.create(vm.demoBlobStore, vm.crypto, key)
+        val archive = Archive.create(store, vm.crypto, key)
         archive.put("/", "data", "text/plain", byteArrayOf(1))
         archive.put("/child", "data", "application/octet-stream", byteArrayOf())
         archive.publish()
@@ -56,7 +57,7 @@ class FolderBrowserTest {
 
     @Test fun rejectInvalidPathsAndReadByFullPath() {
         val key = Archive.deriveRootKey(vm.crypto, ByteArray(32), password)
-        val archive = Archive.create(vm.demoBlobStore, vm.crypto, key)
+        val archive = Archive.create(store, vm.crypto, key)
         archive.put("/", "same", "text/plain", byteArrayOf(1))
         archive.put("/child", "same", "text/plain", byteArrayOf(2))
         archive.publish()

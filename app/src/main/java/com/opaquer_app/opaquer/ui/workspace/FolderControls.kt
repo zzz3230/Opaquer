@@ -1,5 +1,7 @@
 package com.opaquer_app.opaquer.ui.workspace
 
+import kotlinx.coroutines.launch
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
@@ -56,7 +58,7 @@ internal fun FolderHeader(name: String, path: String, onUp: () -> Unit, onExit: 
 internal fun BoxScope.AddMenu(
     prefix: String,
     onFile: () -> Unit,
-    onCreate: (String) -> String?
+    onCreate: suspend (String) -> String?
 ) {
     var expanded by remember { mutableStateOf(false) }
     var creating by rememberSaveable { mutableStateOf(false) }
@@ -112,15 +114,22 @@ private fun AddOption(label: String, icon: Int, onClick: () -> Unit) {
 }
 
 @Composable
-private fun NewFolderDialog(prefix: String, onCreate: (String) -> String?, dismiss: () -> Unit) {
+private fun NewFolderDialog(prefix: String, onCreate: suspend (String) -> String?, dismiss: () -> Unit) {
     var input by rememberSaveable(stateSaver = TextFieldValue.Saver) {
         mutableStateOf(TextFieldValue(prefix, TextRange(prefix.length)))
     }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     val focus = remember { FocusRequester() }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var saving by remember { mutableStateOf(false) }
     fun submit() {
-        error = onCreate(input.text)
-        if (error == null) dismiss()
+        if (saving) return
+        saving = true
+        scope.launch {
+            error = onCreate(input.text)
+            saving = false
+            if (error == null) dismiss()
+        }
     }
     AlertDialog(
         onDismissRequest = dismiss,

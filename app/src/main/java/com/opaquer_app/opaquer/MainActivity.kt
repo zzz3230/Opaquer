@@ -26,6 +26,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.opaquer_app.opaquer.model.ArchiveViewModel
 import com.opaquer_app.opaquer.service.ArchiveService
 import com.opaquer_app.opaquer.ui.entry.GreetingRoute
+import com.opaquer_app.opaquer.storage.StoragePreferences
 import com.opaquer_app.opaquer.ui.theme.OpaquerTheme
 
 class MainActivity : FragmentActivity() {
@@ -52,7 +53,8 @@ class MainActivity : FragmentActivity() {
                             )
                         )
                     },
-                    noBackupFilesDir = context.noBackupFilesDir
+                    noBackupFilesDir = context.noBackupFilesDir,
+                    storage = StoragePreferences(context)
                 )
             }
         }

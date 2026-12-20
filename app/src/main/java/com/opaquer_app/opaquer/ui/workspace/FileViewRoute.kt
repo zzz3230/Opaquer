@@ -7,6 +7,10 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.CancellationException
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
@@ -16,13 +20,26 @@ import com.opaquer_app.opaquer.model.ArchiveViewModel
 
 @Composable
 fun FileViewRoute(viewModel: ArchiveViewModel, filePath: String, onBack: () -> Unit) {
-    val file = remember(viewModel, filePath) { viewModel.getFileInfo(filePath) }
-    if (file == null) {
-        LaunchedEffect(Unit) { onBack() }
-        return
+    var loaded by remember(viewModel, filePath) { mutableStateOf<Pair<ArchiveFile, ByteArray?>?>(null) }
+    var failed by remember(viewModel, filePath) { mutableStateOf(false) }
+    LaunchedEffect(viewModel, filePath) {
+        try {
+            loaded = viewModel.archiveIO {
+                val file = checkNotNull(viewModel.getFileInfo(filePath))
+                file to if (file.type.startsWith("image/", true)) viewModel.getFile(filePath) else null
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            failed = true
+        }
     }
-    if (file.type.startsWith("image/", ignoreCase = true)) {
-        val content = remember(viewModel, filePath) { viewModel.getFile(filePath) }
+    if (failed) {
+        AlertDialog(onDismissRequest = onBack, title = { Text("Cannot read file") },
+            confirmButton = { TextButton(onClick = onBack) { Text("Back") } })
+    }
+    val (file, content) = loaded ?: return
+    if (content != null) {
         ByteArrayImage(content, file.fileName, onBack) { FileDetails(file, onBack) }
     } else {
         FileDetails(file, onBack)

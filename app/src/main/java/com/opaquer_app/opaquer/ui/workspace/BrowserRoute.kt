@@ -34,6 +34,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -181,7 +184,7 @@ fun BrowserScreen(
     folder: FolderState = FolderState(),
     onOpenFolder: (String) -> Unit = {},
     onUp: () -> Unit = {},
-    onCreateFolder: (String) -> String? = { null },
+    onCreateFolder: suspend (String) -> String? = { null },
     stats: ArchiveStats? = null,
     snackbarHost: SnackbarHostState = remember { SnackbarHostState() }
 ) {
@@ -253,13 +256,6 @@ fun BrowserRoute(
     onOpenFile: (String) -> Unit
 ) {
 
-    LaunchedEffect(Unit) {
-        if (!viewModel.isArchiveOpen()) {
-            onBack()
-        }
-    }
-
-
     val ctx = LocalContext.current
     val filePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetMultipleContents()
@@ -268,7 +264,10 @@ fun BrowserRoute(
     }
 
     val stats by viewModel.stats.collectAsStateWithLifecycle()
-    if (!viewModel.isArchiveOpen()) return
+    if (stats == null && !viewModel.isArchiveOpen()) {
+        LaunchedEffect("closed") { onBack() }
+        return
+    }
     val folder by viewModel.folder.collectAsStateWithLifecycle()
     val snackbarHost = remember { SnackbarHostState() }
     val error by viewModel.importError.collectAsStateWithLifecycle()
@@ -279,22 +278,44 @@ fun BrowserRoute(
         }
     }
 
+    val scope = rememberCoroutineScope()
+    var closing by remember { mutableStateOf(false) }
+    fun navigateFolder(action: () -> Unit) {
+        if (!closing) scope.launch {
+            viewModel.archiveIO { if (viewModel.isArchiveOpen()) action() }
+        }
+    }
+
     BrowserScreen(
         onExit = {
-            if (viewModel.isArchiveOpen()) {
-                viewModel.closeArchive()
-                onBack()
+            if (!closing) {
+                closing = true
+                scope.launch {
+                    try {
+                        viewModel.archiveIO { viewModel.closeArchive() }
+                        // Clearing stats triggers navigation after a successful publish.
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        closing = false
+                        snackbarHost.showSnackbar("Could not save. Check folder access and free space, then retry.")
+                    }
+                }
             }
         },
         onAddFileClick = {
-            filePicker.launch("*/*")
+            if (!closing) filePicker.launch("*/*")
         },
-        onOpenFile = onOpenFile,
+        onOpenFile = { if (!closing) onOpenFile(it) },
         archiveName = viewModel.getArchiveName(),
         folder = folder,
-        onOpenFolder = viewModel::openFolder,
-        onUp = viewModel::goUp,
-        onCreateFolder = viewModel::createFolder,
+        onOpenFolder = { name -> navigateFolder { viewModel.openFolder(name) } },
+        onUp = { navigateFolder { viewModel.goUp() } },
+        onCreateFolder = { path ->
+            viewModel.archiveIO {
+                if (viewModel.isArchiveOpen()) viewModel.createFolder(path) else "Archive closed"
+            }
+        },
         stats = stats,
         snackbarHost = snackbarHost
     )

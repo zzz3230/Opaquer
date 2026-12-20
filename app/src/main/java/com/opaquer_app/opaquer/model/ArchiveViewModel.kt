@@ -1,23 +1,21 @@
 package com.opaquer_app.opaquer.model
 
-import android.app.Activity
+import com.opaquer_app.opaquer.storage.StoragePreferences
+import com.opaquer_app.opaquer.storage.SafBlobStore
+import kotlinx.coroutines.sync.withLock
 import com.opaquer_app.opaquerlib.core.ArchivePaths
 import android.content.ContentResolver
-import android.content.Intent
 import android.graphics.BitmapFactory
 import android.net.Uri
-import androidx.compose.runtime.currentCompositionContext
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.fragment.app.FragmentActivity
-import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.opaquer_app.opaquer.ArchiveSession
 import com.opaquer_app.opaquer.ColdKeySecurity
 import com.opaquer_app.opaquer.EncryptedColdKey
 import com.opaquer_app.opaquer.readImport
-import com.opaquer_app.opaquer.service.ArchiveService
 import com.opaquer_app.opaquerlib.archive.Archive
 import com.opaquer_app.opaquerlib.archive.ArchiveStats
 import com.opaquer_app.opaquerlib.core.ArchiveNotFoundException
@@ -25,7 +23,6 @@ import com.opaquer_app.opaquerlib.core.CapacityException
 import com.opaquer_app.opaquerlib.crypto.CryptoSuite
 import com.opaquer_app.opaquerlib.crypto.JdkChaCha20Poly1305
 import com.opaquer_app.opaquerlib.store.BlobStore
-import com.opaquer_app.opaquerlib.store.InMemoryBlobStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -51,17 +48,36 @@ data class FolderState(
 class ArchiveViewModel(
     val onStartArchiveService: () -> Unit,
     val onStopArchiveService: () -> Unit,
-    private val noBackupFilesDir: File
+    private val noBackupFilesDir: File,
+    private val storage: StoragePreferences? = null,
+    @Volatile private var store: BlobStore? = null
 ) : ViewModel() {
 
-    private var _archive: Archive? = null
+    @Volatile private var _archive: Archive? = null
+    private val operations = ArchiveSession.operations
+    private val _storageName = MutableStateFlow<String?>(null)
+    val storageName = _storageName.asStateFlow()
+
+    suspend fun <T> archiveIO(action: () -> T): T = withContext(Dispatchers.IO) {
+        operations.withLock { action() }
+    }
 
     private val _folder = MutableStateFlow(FolderState())
     val folder = _folder.asStateFlow()
     private val _stats = MutableStateFlow<ArchiveStats?>(null)
     val stats = _stats.asStateFlow()
 
-    val demoBlobStore: BlobStore = InMemoryBlobStore()
+    private fun currentStore(): BlobStore {
+        val selected = checkNotNull(store) { "Select a storage folder" }
+        try {
+            (selected as? SafBlobStore)?.refresh()
+        } catch (e: Exception) {
+            _storageName.value = null
+            store = null
+            throw IllegalStateException("Cannot access storage. Select the folder again.", e)
+        }
+        return selected
+    }
 
     val crypto = CryptoSuite(
         aead = JdkChaCha20Poly1305(),
@@ -73,10 +89,10 @@ class ArchiveViewModel(
     )
 
     init {
-        _archive = ArchiveSession.archive
-        if (_archive != null)
-            updateFiles()
-
+        if (storage != null) _archive = ArchiveSession.archive
+        if (_archive != null) viewModelScope.launch {
+            archiveIO { if (isArchiveOpen()) updateFiles() }
+        }
     }
 
 
@@ -137,9 +153,13 @@ class ArchiveViewModel(
 
             val preview = if (it.preview == null) null
             else {
-                val bytes = archive.readPreview(it.path, it.name)!!
-                val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-                    ?.asImageBitmap()
+                val bitmap = try {
+                    val bytes = archive.readPreview(it.path, it.name)!!
+                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+                } catch (_: Exception) {
+                    _importError.value = "Cannot read file preview"
+                    null
+                }
 
                 if (bitmap != null)
                     ArchiveFilePreview(BitmapPainter(bitmap))
@@ -159,19 +179,20 @@ class ArchiveViewModel(
     }
 
     fun storageSummary(): String {
-        return "Blobs: ${demoBlobStore.blobsCount()}\n Size: ${demoBlobStore.totalSize()}"
+        val selected = store ?: return "Select a storage folder"
+        return "Blobs: ${selected.blobsCount()}\nSize: ${selected.totalSize()} bytes"
     }
 
     fun openArchive(password: CharArray, coldKey: ByteArray): Boolean {
         val rootKey = Archive.deriveRootKey(crypto, coldKey, password)
 
         try {
-            _archive = Archive.open(demoBlobStore, crypto, rootKey)
+            _archive = Archive.open(currentStore(), crypto, rootKey)
         } catch (ex: ArchiveNotFoundException) {
             return false
         }
 
-        ArchiveSession.archive = _archive
+        if (storage != null) ArchiveSession.archive = _archive
 
         updateFiles()
 
@@ -180,9 +201,9 @@ class ArchiveViewModel(
 
     fun createArchive(password: CharArray, coldKey: ByteArray) {
         val rootKey = Archive.deriveRootKey(crypto, coldKey, password)
-        _archive = Archive.create(demoBlobStore, crypto, rootKey)
+        _archive = Archive.create(currentStore(), crypto, rootKey)
 
-        ArchiveSession.archive = _archive
+        if (storage != null) ArchiveSession.archive = _archive
 
         updateFiles()
     }
@@ -198,32 +219,41 @@ class ArchiveViewModel(
         val archive = _archive ?: return
         val destination = _folder.value.path
         val limit = archive.maxFileSize
-        viewModelScope.launch {
-            var oversized = 0
-            var failed = 0
-            for (uri in uris) {
-                if (_archive !== archive) return@launch
-                try {
-                    val file = withContext(Dispatchers.IO) { resolver.readImport(uri, limit) }
-                    // Closing or switching archives while the provider is reading cancels this batch.
-                    if (_archive !== archive) return@launch
-                    require(file.name !in archive.list(destination).folders)
-                    archive.put(destination, file.name, file.type, file.content, file.preview)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: CapacityException) {
-                    oversized++
-                } catch (_: Exception) {
-                    failed++
-                }
+        viewModelScope.launch(Dispatchers.IO) {
+            operations.withLock {
+                importBatch(archive, destination, limit, resolver, uris)
             }
-            if (_archive !== archive) return@launch
-            if (uris.size > oversized + failed) updateFiles()
-            _importError.value = buildList {
-                if (oversized > 0) add("Too large: $oversized (limit $limit bytes)")
-                if (failed > 0) add("Failed to import: $failed")
-            }.joinToString("\n").ifEmpty { null }
         }
+    }
+
+    private fun importBatch(
+        archive: Archive,
+        destination: String,
+        limit: Int,
+        resolver: ContentResolver,
+        uris: List<Uri>
+    ) {
+        var oversized = 0
+        var failed = 0
+        for (uri in uris) {
+            if (_archive !== archive) return
+            try {
+                val file = resolver.readImport(uri, limit)
+                require(file.name !in archive.list(destination).folders)
+                archive.put(destination, file.name, file.type, file.content, file.preview)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: CapacityException) {
+                oversized++
+            } catch (_: Exception) {
+                failed++
+            }
+        }
+        if (uris.size > oversized + failed) updateFiles()
+        _importError.value = buildList {
+            if (oversized > 0) add("Too large: $oversized (limit $limit bytes)")
+            if (failed > 0) add("Failed to import: $failed")
+        }.joinToString("\n").ifEmpty { null }
     }
 
     fun getFileInfo(filePath: String): ArchiveFile? {
@@ -242,7 +272,7 @@ class ArchiveViewModel(
     }
 
     fun getArchiveName(): String {
-        return _archive!!.containerName
+        return _archive?.containerName.orEmpty()
     }
 
     fun closeArchive(): Long {
@@ -253,7 +283,7 @@ class ArchiveViewModel(
         _folder.value = FolderState()
         clearImportError()
 
-        ArchiveSession.archive = null
+        if (storage != null) ArchiveSession.archive = null
 
         return ver.sequenceNumber
     }
@@ -310,4 +340,28 @@ class ArchiveViewModel(
             throw IllegalArgumentException("Provide both cold key and name or neither")
         }
     }
+
+    suspend fun clearDataFolder() = withContext(Dispatchers.IO) {
+        operations.withLock {
+            check(!isArchiveOpen()) { "Close the archive before changing storage" }
+            checkNotNull(storage).clear()
+            store = null
+            _storageName.value = null
+        }
+    }
+
+    suspend fun dataFolder(uri: Uri? = null) = withContext(Dispatchers.IO) {
+        operations.withLock {
+            check(!isArchiveOpen()) { "Close the archive before changing storage" }
+            val preferences = checkNotNull(storage)
+            if (uri == null) {
+                store = null
+                _storageName.value = null
+            }
+            val selected = if (uri == null) preferences.restore() else preferences.select(uri)
+            store = selected?.store
+            _storageName.value = selected?.name
+        }
+    }
 }
+ 

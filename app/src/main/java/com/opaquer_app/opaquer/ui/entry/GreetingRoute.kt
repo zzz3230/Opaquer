@@ -1,6 +1,10 @@
 package com.opaquer_app.opaquer.ui.entry
 
+import android.net.Uri
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.activity.compose.LocalActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -192,6 +196,36 @@ fun ColdKeyPromptScreen(
     }
 }
 
+@Composable
+fun DataFolderSelectScreen(
+    name: String?,
+    enabled: Boolean,
+    onClear: () -> Unit,
+    onFolderSelected: (Uri) -> Unit
+){
+    val launcher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()
+    ) { uri ->
+        if (uri != null) {
+            onFolderSelected(uri)
+        }
+    }
+
+    Column {
+        Text(name ?: "Select a storage folder", maxLines = 2)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Button(enabled = enabled, onClick = { launcher.launch(null) }) {
+                Text(if (name == null) "Select folder" else "Change folder")
+            }
+            if (name != null) {
+                TextButton(enabled = enabled, onClick = onClear) {
+                    Text("Forget folder")
+                }
+            }
+        }
+    }
+}
+
 @Preview(showBackground = true, showSystemUi = true)
 @Composable
 fun Previewer() {
@@ -201,6 +235,8 @@ fun Previewer() {
                 { true },
                 {},
                 { name, value -> },
+                {},
+                {},
                 "",
                 "123k"
             )
@@ -214,8 +250,11 @@ fun GreetingScreen(
     onOpenArchive: suspend (CharArray) -> Boolean,
     onCreateArchive: suspend (CharArray) -> Unit,
     onColdKeyUpdate: suspend (String?, ByteArray?) -> Unit,
+    onDataFolderSelected: suspend (Uri) -> Unit,
+    onClearDataFolder: suspend () -> Unit,
     stats: String,
     coldKeyPreview: String?,
+    storageName: String? = null,
     loading: Boolean = false
 ) {
     var isStatisticsDialogOpen by rememberSaveable { mutableStateOf(false) }
@@ -228,7 +267,7 @@ fun GreetingScreen(
     var isColdKeyPromptScreenOpen by remember { mutableStateOf(false) }
     var confirmDelete by remember(coldKeyPreview) { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
-    val canAccessArchive = coldKeyPreview != null && !loading && !busy
+    val canAccessArchive = coldKeyPreview != null && storageName != null && !loading && !busy
 
     fun runAction(action: suspend () -> Unit) {
         if (loading || busy) return
@@ -273,7 +312,7 @@ fun GreetingScreen(
     Box(Modifier.fillMaxSize()) {
 
         Column(
-            Modifier.fillMaxSize(),
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
 
@@ -281,7 +320,6 @@ fun GreetingScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
                     .padding(10.dp)
-                    .verticalScroll(rememberScrollState())
             ) {
 
                 Button(
@@ -312,7 +350,12 @@ fun GreetingScreen(
                         painter = painterResource(id = R.drawable.ic_info),
                         contentDescription = "info"
                     )
-                    Text(if (coldKeyPreview == null) "Set a cold key to continue" else "Cold key is protected")
+                    Text(when {
+                        loading -> "Checking storage…"
+                        storageName == null -> "Select a storage folder to continue"
+                        coldKeyPreview == null -> "Set a cold key to continue"
+                        else -> "Cold key is protected"
+                    })
                 }
 
 
@@ -332,6 +375,13 @@ fun GreetingScreen(
                     .padding(10.dp)
                     .navigationBarsPadding()
             ) {
+                DataFolderSelectScreen(
+                    name = storageName,
+                    enabled = !loading && !busy,
+                    onClear = { runAction { onClearDataFolder() } },
+                    onFolderSelected = { uri -> runAction { onDataFolderSelected(uri) } }
+                )
+
                 HorizontalDivider(thickness = 3.dp)
 
                 Column() {
@@ -435,6 +485,7 @@ fun GreetingRoute(
     var loading by remember { mutableStateOf(true) }
     var keyName by remember { mutableStateOf<String?>(null) }
     var keyError by remember { mutableStateOf<String?>(null) }
+    val storageName by viewModel.storageName.collectAsStateWithLifecycle()
 
     LaunchedEffect(Unit) {
         if (viewModel.isArchiveOpen()) {
@@ -446,6 +497,13 @@ fun GreetingRoute(
                 throw e
             } catch (e: Exception) {
                 keyError = "Cannot read saved cold key"
+            }
+            try {
+                viewModel.dataFolder()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                keyError = "Cannot access storage. Select the folder again."
             } finally {
                 loading = false
             }
@@ -464,7 +522,7 @@ fun GreetingRoute(
             error("Set a cold key to continue")
         }
         return try {
-            action(key).also { if (it) onOpenArchiveScreen() }
+            viewModel.archiveIO { action(key) }.also { if (it) onOpenArchiveScreen() }
         } finally {
             key.fill(0)
         }
@@ -484,7 +542,12 @@ fun GreetingRoute(
             viewModel.updateColdKey(activity, name, key)
             keyName = name
         },
-        stats = viewModel.storageSummary(),
+        onDataFolderSelected = {
+            viewModel.dataFolder(it)
+        },
+        onClearDataFolder = viewModel::clearDataFolder,
+        stats = if (storageName == null) "Select a storage folder" else viewModel.storageSummary(),
+        storageName = storageName,
         coldKeyPreview = keyName,
         loading = loading
     )

@@ -1,6 +1,9 @@
 package com.opaquer_app.opaquer.ui.entry
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.net.Uri
+import android.os.PersistableBundle
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.height
@@ -29,6 +32,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
@@ -55,6 +60,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -126,9 +132,24 @@ fun ColdKeyPromptScreen(
     onColdKeyUpdate: (String, ByteArray) -> Unit
 ) {
 
-    val coldKeyState = rememberTextFieldState()
+    // Keep key material out of Android's saved instance state.
+    val coldKeyState = remember { TextFieldState() }
     val nameState = rememberTextFieldState()
     var bytesMode by remember { mutableStateOf(true) }
+    var generating by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+
+    if (generating) {
+        ColdKeyGeneratorDialog(
+            onDismiss = { generating = false },
+            onGenerated = { hex ->
+                bytesMode = true
+                coldKeyState.setTextAndPlaceCursorAtEnd(hex)
+                generating = false
+            }
+        )
+        return
+    }
 
     Dialog(onDismissRequest = onClose) {
         Surface(
@@ -178,6 +199,23 @@ fun ColdKeyPromptScreen(
                 ) {
                     Switch(bytesMode, { bytesMode = !bytesMode })
                     Text("Bytes mode", modifier = Modifier.padding(start = 5.dp))
+                }
+
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { generating = true }, modifier = Modifier.weight(1f)) {
+                        Text("Generate")
+                    }
+                    OutlinedButton(
+                        enabled = digest != null,
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            val clip = ClipData.newPlainText("Cold key", input)
+                            clip.description.extras = PersistableBundle().apply {
+                                putBoolean("android.content.extra.IS_SENSITIVE", true)
+                            }
+                            context.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
+                        }
+                    ) { Text("Copy") }
                 }
 
                 Button(

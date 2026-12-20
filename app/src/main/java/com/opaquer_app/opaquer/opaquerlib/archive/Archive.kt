@@ -135,17 +135,51 @@ class Archive private constructor(
     fun delete(path: String, name: String): Boolean =
         (files.remove(key(path, name)) != null).also { if (it) dirty = true }
 
-    fun move(path: String, name: String, newPath: String, newName: String): UserdataFile {
+    fun move(path: String, name: String, newPath: String, newName: String, replace: Boolean = false): UserdataFile {
         val from = key(path, name)
         val to = key(newPath, newName)
         val file = files[from] ?: throw NoSuchElementException("No file $path/$name")
         if (from == to) return file
-        require(to !in files) { "A file ${to.path}/${to.name} already exists" }
+        require(replace || to !in files) { "A file ${to.path}/${to.name} already exists" }
+        require(to.name !in list(to.path).folders) { "A folder already uses this name" }
         files.remove(from)
+        if (from.path != to.path) createFolder(from.path)
         return file.copy(path = to.path, name = to.name).also {
             files[to] = it
             dirty = true
         }
+    }
+
+    fun moveFolder(source: String, destination: String) {
+        val from = ArchivePaths.folder(source)
+        val to = ArchivePaths.folder(destination)
+        require(from != "/" && to != "/" && to != from && !to.startsWith("$from/")) {
+            "Cannot move a folder into itself"
+        }
+        val parent = to.substringBeforeLast('/').ifEmpty { "/" }
+        val name = to.substringAfterLast('/')
+        require(name !in list(parent).folders && find(parent, name) == null) { "Destination already exists" }
+        var path = parent
+        while (path != "/") {
+            val segment = path.substringAfterLast('/')
+            path = path.substringBeforeLast('/').ifEmpty { "/" }
+            require(find(path, segment) == null) { "A file blocks this path" }
+        }
+        fun inside(p: String) = p == from || p.startsWith("$from/")
+        fun relocated(p: String) = to + p.removePrefix(from)
+        val entries = folders.filter(::inside)
+        val contents = files.values.filter { inside(it.path) }
+        require(entries.isNotEmpty() || contents.isNotEmpty()) { "Folder not found" }
+        // Keep the old parent visible even when the moved subtree was its only child.
+        createFolder(from.substringBeforeLast('/').ifEmpty { "/" })
+        folders.removeAll(entries.toSet())
+        entries.mapTo(folders, ::relocated)
+        for (file in contents) {
+            files.remove(key(file.path, file.name))
+            val moved = file.copy(path = relocated(file.path))
+            files[key(moved.path, moved.name)] = moved
+        }
+        dirty = true
     }
 
     fun createFolder(path: String) {

@@ -60,7 +60,7 @@ class ArchiveViewModel(
     private val _storageName = MutableStateFlow<String?>(null)
     val storageName = _storageName.asStateFlow()
 
-    suspend fun <T> archiveIO(action: () -> T): T = withContext(Dispatchers.IO) {
+    suspend fun <T> archiveIO(action: suspend () -> T): T = withContext(Dispatchers.IO) {
         operations.withLock { action() }
     }
 
@@ -212,6 +212,20 @@ class ArchiveViewModel(
         importPendingShares()
     }
 
+    private val entries = EntryOperations()
+    internal val entryPrompt = entries.prompt
+
+    suspend fun editEntry(entry: EntryEdit, input: String): String? = archiveIO {
+        val archive = _archive ?: return@archiveIO "Archive closed"
+        try {
+            val error = entries.edit(archive, entry, input)
+            if (error == null) updateFiles()
+            error
+        } catch (_: IllegalArgumentException) {
+            "Invalid name or path"
+        }
+    }
+
     // Access only under archiveIO, including when opening or creating the archive.
     private val pendingShares = ArrayDeque<SharedFiles>()
 
@@ -222,16 +236,23 @@ class ArchiveViewModel(
             if (archive == null) {
                 pendingShares.addLast(files)
             } else {
-                importBatch(archive, destination, archive.maxFileSize, files.uris, files)
+                importBatch(archive, destination, files.uris, files.note)
             }
         }
     }
 
     private fun importPendingShares() {
+        if (pendingShares.isEmpty()) return
         val archive = checkNotNull(_archive)
-        while (pendingShares.isNotEmpty()) {
-            val files = pendingShares.removeFirst()
-            importBatch(archive, ArchivePaths.ROOT, archive.maxFileSize, files.uris, files)
+        val queued = pendingShares.toList()
+        pendingShares.clear()
+        viewModelScope.launch {
+            archiveIO {
+                if (_archive !== archive) return@archiveIO
+                for (files in queued) {
+                    importBatch(archive, ArchivePaths.ROOT, files.uris, files.note)
+                }
+            }
         }
     }
 
@@ -242,24 +263,24 @@ class ArchiveViewModel(
         _importError.value = null
     }
 
-    fun importFiles(uris: List<Uri>) {
-        val archive = _archive ?: return
+    fun importFiles(uris: List<Uri>) = viewModelScope.launch {
+        val archive = _archive ?: return@launch
         val destination = _folder.value.path
-        val limit = archive.maxFileSize
-        viewModelScope.launch(Dispatchers.IO) {
-            operations.withLock {
-                importBatch(archive, destination, limit, uris)
-            }
+        archiveIO {
+            if (_archive === archive) importBatch(archive, destination, uris)
         }
     }
 
-    private fun importBatch(
+    private suspend fun importBatch(
         archive: Archive,
         destination: String,
-        limit: Int,
         uris: List<Uri>,
-        share: SharedFiles? = null
+        note: String? = null
     ) {
+        val conflicts = entries.Conflicts(batch = true)
+        val limit = archive.maxFileSize
+        var imported = 0
+
         val resolver = checkNotNull(contentResolver) { "File import requires a ContentResolver" }
         var oversized = 0
         var failed = 0
@@ -267,22 +288,9 @@ class ArchiveViewModel(
             if (_archive !== archive) return
             try {
                 val file = resolver.readImport(uri, limit)
-                val folders = archive.list(destination).folders
-                val name = if (share == null) {
-                    require(file.name !in folders)
-                    file.name
-                } else {
-                    // Incoming shares must never silently replace an existing entry.
-                    val original = ArchivePaths.name(file.name)
-                    val split = original.lastIndexOf('.').takeIf { it > 0 } ?: original.length
-                    var candidate = original
-                    var suffix = 1
-                    while (candidate in folders || archive.find(destination, candidate) != null) {
-                        candidate = original.take(split) + " (${suffix++})" + original.drop(split)
-                    }
-                    candidate
-                }
-                archive.put(destination, name, file.type, file.content, file.preview, note = share?.note)
+                val name = conflicts.resolve(archive, destination, ArchivePaths.name(file.name)) ?: continue
+                archive.put(destination, name, file.type, file.content, file.preview, note = note)
+                imported++
             } catch (e: CancellationException) {
                 throw e
             } catch (_: CapacityException) {
@@ -291,7 +299,7 @@ class ArchiveViewModel(
                 failed++
             }
         }
-        if (uris.size > oversized + failed) updateFiles()
+        if (imported > 0) updateFiles()
         _importError.value = buildList {
             if (oversized > 0) add("Too large: $oversized (limit $limit bytes)")
             if (failed > 0) add("Failed to import: $failed")

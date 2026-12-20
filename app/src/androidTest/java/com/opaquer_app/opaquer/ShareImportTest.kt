@@ -10,6 +10,11 @@ import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.provider.OpenableColumns
 import com.opaquer_app.opaquer.model.ArchiveViewModel
+import com.opaquer_app.opaquer.model.Answer
+import com.opaquer_app.opaquer.model.Decision
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeout
 import com.opaquer_app.opaquerlib.archive.Archive
 import com.opaquer_app.opaquerlib.store.InMemoryBlobStore
 import kotlinx.coroutines.runBlocking
@@ -52,6 +57,7 @@ class ShareImportTest {
         assertFalse(vm.openArchive("wrong".toCharArray(), key))
         assertTrue(vm.folder.value.files.isEmpty())
         assertTrue(vm.openArchive(password, key))
+        withTimeout(15000) { vm.folder.first { it.files.isNotEmpty() } }
         assertEquals("a.txt", vm.folder.value.files.single().fileName)
         assertNull(vm.createFolder("/photos"))
         vm.openFolder("photos")
@@ -59,12 +65,29 @@ class ShareImportTest {
             .putParcelableArrayListExtra(Intent.EXTRA_STREAM, arrayListOf(first, second))
             .putExtra(Intent.EXTRA_TEXT, caption)
         vm.importSharedFiles(multiple.sharedFiles()!!).join()
-        vm.importSharedFiles(single.sharedFiles()!!).join()
+        val duplicate = vm.importSharedFiles(single.sharedFiles()!!)
+        withTimeout(15000) {
+            vm.entryPrompt.filterNotNull().first().result.complete(Answer(Decision.KeepBoth))
+            duplicate.join()
+        }
         assertEquals(3, vm.folder.value.files.size)
+        withTimeout(15000) {
+            val skip = vm.importFiles(listOf(first, second))
+            vm.entryPrompt.filterNotNull().first().result.complete(Answer(Decision.Skip, true))
+            skip.join()
+            val copies = vm.importFiles(listOf(first, second))
+            vm.entryPrompt.filterNotNull().first().result.complete(Answer(Decision.KeepBoth, true))
+            copies.join()
+            val replace = vm.importSharedFiles(single.sharedFiles()!!)
+            vm.entryPrompt.filterNotNull().first().result.complete(Answer(Decision.Replace))
+            replace.join()
+        }
+        assertEquals(5, vm.folder.value.files.size)
         vm.closeArchive()
         val archive = Archive.open(store, vm.crypto, Archive.deriveRootKey(vm.crypto, key, password))
         assertEquals(caption, archive.find("/", "a.txt")!!.note)
-        assertNull(archive.find("/photos", "a.txt")!!.note)
+        assertEquals(caption, archive.find("/photos", "a.txt")!!.note)
+        assertNull(archive.find("/photos", "a (2).txt")!!.note)
         assertNull(archive.find("/photos", "b.txt")!!.note)
         assertEquals(caption, archive.find("/photos", "a (1).txt")!!.note)
         assertArrayEquals("b.txt".encodeToByteArray(), archive.read("/photos", "b.txt"))

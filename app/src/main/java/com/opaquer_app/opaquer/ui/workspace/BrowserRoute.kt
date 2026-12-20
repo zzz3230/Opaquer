@@ -5,6 +5,10 @@ import android.annotation.SuppressLint
 import android.text.format.Formatter
 import androidx.compose.foundation.background
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import com.opaquer_app.opaquer.model.EntryAction
+import com.opaquer_app.opaquer.model.EntryEdit
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.draw.clip
@@ -69,7 +73,8 @@ fun FilePreviewCard(
     type: String = "",
     size: Long = 0L,
     isFolder: Boolean,
-    onOpen: (() -> Unit)? = null
+    onOpen: (() -> Unit)? = null,
+    onAction: (EntryAction) -> Unit = {}
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -121,8 +126,19 @@ fun FilePreviewCard(
             )
         }
 
-        IconButton(enabled = onOpen != null, onClick = { onOpen?.invoke() }) {
-            Icon(painterResource(R.drawable.baseline_more_vert_24), "Open")
+        Box {
+            var expanded by remember { mutableStateOf(false) }
+            IconButton(onClick = { expanded = true }) {
+                Icon(painterResource(R.drawable.baseline_more_vert_24), "More options for $fileName")
+            }
+            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                EntryAction.entries.forEach { action ->
+                    DropdownMenuItem(text = { Text(action.name) }, onClick = {
+                        expanded = false
+                        onAction(action)
+                    })
+                }
+            }
         }
     }
     HorizontalDivider(Modifier.padding(horizontal = 12.dp))
@@ -158,20 +174,25 @@ fun ArchiveFileList(
     folder: FolderState,
     onOpenFolder: (String) -> Unit,
     onOpenFile: (String) -> Unit,
+    onEdit: suspend (EntryEdit, String) -> String?,
 ) {
     key(folder.path) {
+        var editing by remember { mutableStateOf<EntryEdit?>(null) }
+        editing?.let { EditEntryDialog(it, onEdit) { editing = null } }
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 100.dp)) {
             if (folder.folders.isEmpty() && folder.files.isEmpty()) {
                 item { Text("Empty folder", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
             items(folder.folders, key = { "folder:" + it.folderName }) { item ->
-                FilePreviewCard(item.folderName, isFolder = true, onOpen = { onOpenFolder(item.folderName) })
+                FilePreviewCard(item.folderName, isFolder = true, onOpen = { onOpenFolder(item.folderName) },
+                    onAction = { editing = EntryEdit(folder.path, item.folderName, true, it) })
             }
             items(folder.files, key = { "file:" + it.fileName }) { file ->
                 FilePreviewCard(
                     file.fileName, file.preview, file.type, file.size,
                     isFolder = false,
-                    onOpen = { onOpenFile(folder.prefix + file.fileName) }
+                    onOpen = { onOpenFile(folder.prefix + file.fileName) },
+                    onAction = { editing = EntryEdit(folder.path, file.fileName, false, it) }
                 )
             }
         }
@@ -188,6 +209,7 @@ fun BrowserScreen(
     onOpenFolder: (String) -> Unit = {},
     onUp: () -> Unit = {},
     onCreateFolder: suspend (String) -> String? = { null },
+    onEdit: suspend (EntryEdit, String) -> String? = { _, _ -> null },
     stats: ArchiveStats? = null,
     snackbarHost: SnackbarHostState = remember { SnackbarHostState() }
 ) {
@@ -241,7 +263,7 @@ fun BrowserScreen(
                 BrowserTab.BROWSER -> {
                     Column(Modifier.fillMaxSize().statusBarsPadding()) {
                         FolderHeader(archiveName, folder.path, onUp, onExit)
-                        ArchiveFileList(folder, onOpenFolder, onOpenFile)
+                        ArchiveFileList(folder, onOpenFolder, onOpenFile, onEdit)
                     }
                     AddMenu(folder.prefix, onAddFileClick, onCreateFolder)
                 }
@@ -312,6 +334,7 @@ fun BrowserRoute(
         archiveName = viewModel.getArchiveName(),
         folder = folder,
         onOpenFolder = { name -> navigateFolder { viewModel.openFolder(name) } },
+        onEdit = viewModel::editEntry,
         onUp = { navigateFolder { viewModel.goUp() } },
         onCreateFolder = { path ->
             viewModel.archiveIO {

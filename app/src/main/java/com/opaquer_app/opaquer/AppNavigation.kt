@@ -1,6 +1,8 @@
 package com.opaquer_app.opaquer
 
 import androidx.compose.runtime.Composable
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.opaquer_app.opaquer.ui.workspace.EntryDecisionDialog
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
@@ -41,4 +43,8 @@ fun AppNavigation(viewModel: ArchiveViewModel) {
             FileViewRoute(viewModel, args.filePath) { navController.popBackStack() }
         }
     }
+    viewModel.entryPrompt.collectAsStateWithLifecycle()
+        .value?.let {
+            EntryDecisionDialog(it)
+        }
 }

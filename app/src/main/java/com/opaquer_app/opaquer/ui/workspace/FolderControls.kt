@@ -24,7 +24,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
@@ -32,26 +31,23 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.opaquer_app.opaquer.R
 
-private val accent = Color(0xFF006CE0)
-
 @Composable
 internal fun FolderHeader(name: String, path: String, onUp: () -> Unit, onExit: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = onUp, enabled = path != "/") {
             Icon(painterResource(R.drawable.ic_up_folder), "Parent folder",
-                tint = if (path == "/") Color.LightGray else accent)
+                tint = if (path == "/") MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
         }
         Column(Modifier.weight(1f).padding(horizontal = 6.dp)) {
-            Text(name.ifBlank { "Archive" }, color = Color(0xFF516077), fontSize = 13.sp,
+            Text(name.ifBlank { "Archive" }, style = MaterialTheme.typography.titleMedium,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(path, color = Color(0xFF152338), fontWeight = FontWeight.SemiBold,
-                fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.StartEllipsis)
+            Text(path, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.StartEllipsis)
         }
         IconButton(onClick = onExit) {
-            Icon(painterResource(R.drawable.ic_exit_archive), "Save and exit archive", tint = accent)
+            Icon(painterResource(R.drawable.ic_exit_archive), "Save and exit archive", tint = MaterialTheme.colorScheme.primary)
         }
     }
-    HorizontalDivider(color = Color(0xFFE5EAF1))
+    HorizontalDivider(Modifier.padding(horizontal = 12.dp))
 }
 
 @Composable
@@ -69,7 +65,7 @@ internal fun BoxScope.AddMenu(
                 onClickLabel = "Close menu") { expanded = false })
     }
     Column(
-        Modifier.align(Alignment.BottomEnd).padding(24.dp),
+        Modifier.align(Alignment.BottomEnd).padding(16.dp),
         horizontalAlignment = Alignment.End,
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -87,12 +83,12 @@ internal fun BoxScope.AddMenu(
         }
         FloatingActionButton(
             onClick = { expanded = !expanded },
-            shape = CircleShape, containerColor = accent, contentColor = Color.White,
+            shape = CircleShape, containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary,
             modifier = Modifier.size(56.dp).semantics {
                 contentDescription = if (expanded) "Close menu" else "Add file or folder"
             }
         ) {
-            Text(if (expanded) "×" else "+", fontSize = 30.sp)
+            Text(if (expanded) "×" else "+", fontSize = 30.sp, lineHeight = 32.sp)
         }
     }
     if (creating) NewFolderDialog(prefix, onCreate) { creating = false }
@@ -100,14 +96,14 @@ internal fun BoxScope.AddMenu(
 
 @Composable
 private fun AddOption(label: String, icon: Int, onClick: () -> Unit) {
-    Surface(onClick = onClick, color = Color.White, shape = RoundedCornerShape(28.dp),
+    Surface(onClick = onClick, color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(28.dp),
         shadowElevation = 3.dp) {
         Row(Modifier.padding(start = 16.dp, end = 5.dp).height(50.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Icon(painterResource(icon), null, Modifier.size(22.dp), tint = accent)
-            Text(label, color = Color(0xFF152338))
-            Box(Modifier.size(40.dp).background(Color(0xFFE7F1FF), CircleShape), contentAlignment = Alignment.Center) {
-                Text("+", color = accent, fontSize = 24.sp)
+            Icon(painterResource(icon), null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
+            Text(label, color = MaterialTheme.colorScheme.onSurface)
+            Box(Modifier.size(40.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape), contentAlignment = Alignment.Center) {
+                Text("+", color = MaterialTheme.colorScheme.primary, fontSize = 24.sp)
             }
         }
     }

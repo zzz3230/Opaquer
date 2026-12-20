@@ -1,6 +1,17 @@
 package com.opaquer_app.opaquer.ui.entry
 
 import android.net.Uri
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -13,12 +24,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.mandatorySystemGesturesPadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
@@ -26,7 +35,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -37,7 +45,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -48,23 +55,17 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.fragment.app.FragmentActivity
 import com.opaquer_app.opaquer.ColdKeySecurity
 import com.opaquer_app.opaquer.EncryptedColdKey
 import com.opaquer_app.opaquer.R
 import com.opaquer_app.opaquer.model.ArchiveViewModel
-import com.opaquer_app.opaquer.ui.theme.LargeFontSize
 import com.opaquer_app.opaquer.ui.theme.OpaquerTheme
-import com.opaquer_app.opaquer.ui.theme.StandardFontSize
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
 import java.security.KeyStore
@@ -75,13 +76,13 @@ fun OrDivider() {
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(10.dp),
+            .padding(horizontal = 4.dp, vertical = 18.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        HorizontalDivider(Modifier.weight(1f), thickness = 3.dp)
-        Text("OR", Modifier.padding(10.dp, 0.dp), fontSize = StandardFontSize)
-        HorizontalDivider(Modifier.weight(1f), thickness = 3.dp)
+        HorizontalDivider(Modifier.weight(1f))
+        Text("OR", Modifier.padding(10.dp, 0.dp), style = MaterialTheme.typography.bodyLarge)
+        HorizontalDivider(Modifier.weight(1f))
     }
 }
 
@@ -89,15 +90,15 @@ fun OrDivider() {
 fun StatisticsScreen(onClose: () -> Unit, stats: String) {
     Dialog(onDismissRequest = onClose) {
         Surface(
-            shape = RoundedCornerShape(24.dp),
+            shape = MaterialTheme.shapes.large,
             color = MaterialTheme.colorScheme.surface,
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.padding(10.dp)
+                modifier = Modifier.verticalScroll(rememberScrollState()).padding(20.dp)
             ) {
-                Text(stats)
+                Text(stats, style = MaterialTheme.typography.bodyMedium)
             }
         }
     }
@@ -131,16 +132,16 @@ fun ColdKeyPromptScreen(
 
     Dialog(onDismissRequest = onClose) {
         Surface(
-            shape = RoundedCornerShape(24.dp),
+            shape = MaterialTheme.shapes.large,
             color = MaterialTheme.colorScheme.surface,
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.padding(10.dp)
+                modifier = Modifier.verticalScroll(rememberScrollState()).padding(20.dp)
             ) {
-                Text("Cold key setup", modifier = Modifier.padding(5.dp))
-                TextField(
+                Text("Cold key setup", Modifier.padding(bottom = 12.dp), style = MaterialTheme.typography.titleLarge)
+                OutlinedTextField(
                     nameState,
                     placeholder = { Text("Key name") },
                     modifier = Modifier
@@ -148,7 +149,7 @@ fun ColdKeyPromptScreen(
                         .padding(5.dp)
                 )
 
-                TextField(
+                OutlinedTextField(
                     coldKeyState,
                     lineLimits = TextFieldLineLimits.MultiLine(3, 32),
                     modifier = Modifier
@@ -186,6 +187,7 @@ fun ColdKeyPromptScreen(
                             onClose()
                         }
                     },
+                    modifier = Modifier.fillMaxWidth(),
                     enabled = digest != null &&
                         nameState.text.run { isNotBlank() && trim().length in 2..32 }
                 ) {
@@ -211,16 +213,35 @@ fun DataFolderSelectScreen(
         }
     }
 
-    Column {
-        Text(name ?: "Select a storage folder", maxLines = 2)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Button(enabled = enabled, onClick = { launcher.launch(null) }) {
-                Text(if (name == null) "Select folder" else "Change folder")
+    if (name == null) {
+        Button(
+            enabled = enabled,
+            onClick = { launcher.launch(null) },
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+        ) {
+            Icon(painterResource(R.drawable.ic_folder), null)
+            Text("Select folder", Modifier.padding(start = 12.dp))
+        }
+    } else {
+        Row(
+            Modifier.fillMaxWidth()
+                .background(MaterialTheme.colorScheme.primaryContainer, MaterialTheme.shapes.medium)
+                .padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(painterResource(R.drawable.ic_folder), null, Modifier.size(28.dp),
+                tint = MaterialTheme.colorScheme.primary)
+            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                Text("Storage folder", style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(name, maxLines = 2, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Bold)
             }
-            if (name != null) {
-                TextButton(enabled = enabled, onClick = onClear) {
-                    Text("Forget folder")
-                }
+            TextButton(enabled = enabled, onClick = { launcher.launch(null) }) {
+                Text("Change", style = MaterialTheme.typography.bodyMedium)
+            }
+            VerticalDivider(Modifier.height(24.dp))
+            IconButton(enabled = enabled, onClick = onClear) {
+                Icon(painterResource(R.drawable.ic_close), "Forget folder")
             }
         }
     }
@@ -260,6 +281,7 @@ fun GreetingScreen(
     var isStatisticsDialogOpen by rememberSaveable { mutableStateOf(false) }
 
     val passwordState = rememberTextFieldState()
+    var showPassword by remember { mutableStateOf(false) }
 
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -309,46 +331,58 @@ fun GreetingScreen(
         }
     }
 
-    Box(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
 
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+            Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
 
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier
-                    .padding(10.dp)
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)
             ) {
-
                 Button(
                     onClick = { isStatisticsDialogOpen = true },
-                    Modifier.align(Alignment.End),
-                    shape = RoundedCornerShape(5.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.secondary,
-                        contentColor = MaterialTheme.colorScheme.onSecondary
-                    )
+                    modifier = Modifier.align(Alignment.End),
+                    shape = MaterialTheme.shapes.extraSmall
                 ) {
-                    Text("Stats")
+                    Icon(painterResource(R.drawable.ic_stats), null, Modifier.size(20.dp))
                 }
 
-                Text("Hello!", fontSize = LargeFontSize)
+                Text("Hello!", Modifier.padding(top = 4.dp, bottom = 18.dp),
+                    style = MaterialTheme.typography.headlineLarge)
 
                 OutlinedTextField(
                     passwordState,
-                    textStyle = TextStyle(fontSize = StandardFontSize),
-                    label = { Text("Enter password") }
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
+                    placeholder = { Text("Enter password") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    outputTransformation = {
+                        if (!showPassword) {
+                            for (i in 0 until length) replace(i, i + 1, "•")
+                        }
+                    },
+                    trailingIcon = {
+                        IconButton(onClick = { showPassword = !showPassword }) {
+                            Icon(
+                                painterResource(if (showPassword) R.drawable.ic_eye_off else R.drawable.ic_eye),
+                                if (showPassword) "Hide password" else "Show password"
+                            )
+                        }
+                    }
                 )
 
                 Row(
-
+                    Modifier.padding(horizontal = 18.dp, vertical = 8.dp).heightIn(min = 48.dp),
                     verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Icon(
                         painter = painterResource(id = R.drawable.ic_info),
-                        contentDescription = "info"
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(26.dp)
                     )
                     Text(when {
                         loading -> "Checking storage…"
@@ -359,21 +393,31 @@ fun GreetingScreen(
                 }
 
 
-                Button(enabled = canAccessArchive, onClick = { submit(create = false) }) {
-                    Text("Open", fontSize = StandardFontSize)
+                Button(
+                    enabled = canAccessArchive,
+                    onClick = { submit(create = false) },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                ) {
+                    Text("Open")
                 }
 
                 OrDivider()
 
-                Button(enabled = canAccessArchive, onClick = { submit(create = true) }) {
-                    Text("Create", fontSize = StandardFontSize)
+                OutlinedButton(
+                    enabled = canAccessArchive,
+                    onClick = { submit(create = true) },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    border = BorderStroke(1.5.dp, if (canAccessArchive) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.outlineVariant)
+                ) {
+                    Text("Create archive")
                 }
             }
 
             Column(
                 Modifier
-                    .padding(10.dp)
                     .navigationBarsPadding()
+                    .padding(16.dp)
             ) {
                 DataFolderSelectScreen(
                     name = storageName,
@@ -382,22 +426,20 @@ fun GreetingScreen(
                     onFolderSelected = { uri -> runAction { onDataFolderSelected(uri) } }
                 )
 
-                HorizontalDivider(thickness = 3.dp)
+                HorizontalDivider(Modifier.padding(top = 18.dp, bottom = 10.dp))
 
                 Column() {
-                    Row() {
+                    Row(Modifier.padding(start = 4.dp, bottom = 8.dp)) {
                         Text("COLD KEY ")
                         Text(coldKeyPreview ?: "", fontWeight = FontWeight.Bold)
                     }
-                    Row(Modifier) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (coldKeyPreview != null) {
                             Button(
                                 enabled = !busy && !loading,
                                 onClick = {
                                     isColdKeyPromptScreenOpen = true
-                                }, modifier = Modifier
-                                    .padding(5.dp)
-                                    .weight(1f)
+                                }, modifier = Modifier.weight(1f)
                             ) {
                                 Text("Update")
                             }
@@ -405,9 +447,7 @@ fun GreetingScreen(
                                 enabled = !busy && !loading,
                                 onClick = {
                                     confirmDelete = true
-                                }, modifier = Modifier
-                                    .padding(5.dp)
-                                    .weight(1f)
+                                }, modifier = Modifier.weight(1f)
                             ) {
                                 Text("Delete")
                             }
@@ -416,9 +456,7 @@ fun GreetingScreen(
                                 enabled = !busy && !loading,
                                 onClick = {
                                     isColdKeyPromptScreenOpen = true
-                                }, modifier = Modifier
-                                    .padding(5.dp)
-                                    .weight(1f)
+                                }, modifier = Modifier.weight(1f)
                             ) {
                                 Text("Set")
                             }
@@ -512,7 +550,7 @@ fun GreetingRoute(
 
     keyError?.let { message ->
         Dialog(onDismissRequest = { keyError = null }) {
-            Surface { Text(message, Modifier.padding(16.dp)) }
+            Surface(shape = MaterialTheme.shapes.large) { Text(message, Modifier.padding(20.dp)) }
         }
     }
 

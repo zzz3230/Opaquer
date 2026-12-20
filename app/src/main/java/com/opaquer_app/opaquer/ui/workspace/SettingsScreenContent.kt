@@ -5,7 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -21,12 +21,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.opaquer_app.opaquerlib.archive.ArchiveStats
 import com.opaquer_app.opaquerlib.archive.FileCategory
-
-private val ink = Color(0xFF152338)
-private val muted = Color(0xFF516077)
-private val blue = Color(0xFF007AFF)
-private val purple = Color(0xFF8356D4)
-private val free = Color(0xFFD8E1ED)
 
 private fun bytes(value: Long): String {
     if (value < 1024) return "$value B"
@@ -46,10 +40,10 @@ private fun percent(part: Long, total: Long) =
 @Composable
 private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
     Column(
-        Modifier.fillMaxWidth().background(Color(0xFFF4F6FA), RoundedCornerShape(20.dp)).padding(18.dp),
+        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.shapes.medium).padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Text(title, color = ink, fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
+        Text(title, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
         content()
     }
 }
@@ -61,9 +55,9 @@ private fun Metric(label: String, value: String, dot: Color? = null) {
             Spacer(Modifier.size(9.dp).background(dot, CircleShape))
             Spacer(Modifier.width(8.dp))
         }
-        Text(label, Modifier.weight(1f), color = muted, fontSize = 14.sp)
-        Text(value, Modifier.weight(1f), color = ink, textAlign = TextAlign.End,
-            fontWeight = FontWeight.Medium, fontSize = 14.sp)
+        Text(label, Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+        Text(value, Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.End,
+            fontWeight = FontWeight.Medium, style = MaterialTheme.typography.bodyMedium)
     }
 }
 
@@ -74,22 +68,25 @@ fun SettingsScreenContent(stats: ArchiveStats, modifier: Modifier = Modifier) {
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Text("Settings", color = ink, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+        Text("Settings", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         with(stats) {
             Section("User Data Blob") {
                 val capacityBytes = capacity.toLong()
                 Text(bytes(usedBytes) + " of " + bytes(capacityBytes) + " used",
-                    color = ink, fontSize = 16.sp)
+                    color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyLarge)
+                val metadataColor = MaterialTheme.colorScheme.primary
+                val previewColor = MaterialTheme.colorScheme.tertiary
+                val free = MaterialTheme.colorScheme.outlineVariant
                 Canvas(Modifier.fillMaxWidth().height(12.dp).clip(CircleShape)) {
                     val scale = size.width / maxOf(capacityBytes, usedBytes).toFloat()
                     val split = metadataBytes * scale
                     drawRect(free)
-                    drawRect(blue, size = Size(split, size.height))
-                    drawRect(purple, Offset(split, 0f), Size(inlineBytes * scale, size.height))
+                    drawRect(metadataColor, size = Size(split, size.height))
+                    drawRect(previewColor, Offset(split, 0f), Size(inlineBytes * scale, size.height))
                 }
                 Metric("Used", percent(usedBytes, capacityBytes))
-                Metric("Metadata", bytes(metadataBytes), blue)
-                Metric("Inline previews", bytes(inlineBytes), purple)
+                Metric("Metadata", bytes(metadataBytes), metadataColor)
+                Metric("Inline previews", bytes(inlineBytes), previewColor)
                 Metric("Free", bytes(freeBytes) + " · " + percent(freeBytes, capacityBytes), free)
                 if (overflowBytes > 0) Metric("Before preview relocation", bytes(overflowBytes) + " over capacity")
             }
@@ -120,7 +117,7 @@ fun SettingsScreenContent(stats: ArchiveStats, modifier: Modifier = Modifier) {
                 Metric("Maximum file size", "%,d B".format(maxFileSize))
                 Metric("Storage efficiency", percent(publishedFileBytes, storedBytes))
                 Text("Efficiency compares this archive’s published file size with all blobs in the store.",
-                    color = muted, fontSize = 12.sp)
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             }
         }
     }

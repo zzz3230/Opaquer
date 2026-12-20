@@ -85,25 +85,25 @@ private fun ImageViewScreen(image: ImageBitmap, name: String, onBack: () -> Unit
 
         if (controlsVisible) {
             Row(
-                Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.65f))
+                Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.inverseSurface.copy(alpha = 0.86f))
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
                     .padding(horizontal = 4.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(onClick = onBack) {
-                    Icon(painterResource(R.drawable.ic_up_folder), stringResource(R.string.viewer_back), tint = Color.White)
+                    Icon(painterResource(R.drawable.ic_up_folder), stringResource(R.string.viewer_back), tint = MaterialTheme.colorScheme.inverseOnSurface)
                 }
                 Text(
-                    name, Modifier.weight(1f), color = Color.White, style = MaterialTheme.typography.titleMedium,
+                    name, Modifier.weight(1f), color = MaterialTheme.colorScheme.inverseOnSurface, style = MaterialTheme.typography.titleMedium,
                     maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
                 IconButton(onClick = {
                     transform = transform.change(dimensions, viewport.toSize(), Offset.Zero, rotation = 90f)
                 }) {
-                    Icon(painterResource(R.drawable.ic_rotate), stringResource(R.string.viewer_rotate), tint = Color.White)
+                    Icon(painterResource(R.drawable.ic_rotate), stringResource(R.string.viewer_rotate), tint = MaterialTheme.colorScheme.inverseOnSurface)
                 }
                 IconButton(onClick = { transform = ImageTransform() }) {
-                    Icon(painterResource(R.drawable.ic_fit), stringResource(R.string.viewer_reset), tint = Color.White)
+                    Icon(painterResource(R.drawable.ic_fit), stringResource(R.string.viewer_reset), tint = MaterialTheme.colorScheme.inverseOnSurface)
                 }
             }
         }

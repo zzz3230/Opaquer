@@ -51,13 +51,14 @@ private fun FileDetails(file: ArchiveFile, onBack: () -> Unit) {
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.safeDrawingPadding().padding(horizontal = 16.dp)) {
             IconButton(onClick = onBack) {
-                Icon(painterResource(R.drawable.ic_up_folder), "Back")
+                Icon(painterResource(R.drawable.ic_up_folder), "Back", tint = MaterialTheme.colorScheme.primary)
             }
             Column(
-                Modifier.verticalScroll(rememberScrollState()).padding(12.dp),
+                Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 4.dp, vertical = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(24.dp)
             ) {
-                Text(file.fileName, style = MaterialTheme.typography.headlineSmall)
+                Text(file.fileName, style = MaterialTheme.typography.titleLarge)
+                HorizontalDivider()
                 Detail("Size", "%,d bytes".format(file.size))
                 Detail("Type", file.type.ifBlank { "application/octet-stream" })
             }
@@ -68,7 +69,7 @@ private fun FileDetails(file: ArchiveFile, onBack: () -> Unit) {
 @Composable
 private fun Detail(label: String, value: String) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
         Text(value, style = MaterialTheme.typography.bodyLarge)
     }
 }

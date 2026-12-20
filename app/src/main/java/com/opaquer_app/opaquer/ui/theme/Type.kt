@@ -14,6 +14,8 @@ private val JetBrainsMono = FontFamily(
 
 // Set of Material typography styles to start with
 val Typography = Typography(
+    headlineLarge = TextStyle(fontFamily = JetBrainsMono, fontSize = 36.sp, lineHeight = 44.sp),
+    headlineSmall = TextStyle(fontFamily = JetBrainsMono, fontSize = 24.sp, lineHeight = 32.sp),
     bodyLarge = TextStyle(
         fontFamily = JetBrainsMono,
         fontWeight = FontWeight.Normal,
@@ -59,8 +61,8 @@ val Typography = Typography(
     labelLarge = TextStyle(
         fontFamily = JetBrainsMono,
         fontWeight = FontWeight.Medium,
-        fontSize = 14.sp,
-        lineHeight = 20.sp,
+        fontSize = 16.sp,
+        lineHeight = 22.sp,
         letterSpacing = 0.1.sp
     ),
     labelMedium = TextStyle(

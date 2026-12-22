@@ -8,6 +8,7 @@ data class ArchiveFile (
     val preview: ArchiveFilePreview?,
     val type: BlobType,
     val size: Long,
+    val note: String? = null,
 )
 
 data class ArchiveFilePreview(

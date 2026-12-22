@@ -6,6 +6,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -36,15 +40,17 @@ import com.opaquer_app.opaquer.R
 import com.opaquer_app.opaquer.ui.theme.OpaquerTheme
 
 @Composable
-fun ByteArrayImage(bytes: ByteArray, name: String, onBack: () -> Unit, fallback: @Composable () -> Unit) {
+fun ByteArrayImage(bytes: ByteArray, name: String, onBack: () -> Unit, note: String?,
+    menu: @Composable () -> Unit, fallback: @Composable () -> Unit) {
     val bitmap = remember(bytes) {
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
     }
-    if (bitmap == null) fallback() else ImageViewScreen(bitmap, name, onBack)
+    if (bitmap == null) fallback() else ImageViewScreen(bitmap, name, onBack, note, menu)
 }
 
 @Composable
-private fun ImageViewScreen(image: ImageBitmap, name: String, onBack: () -> Unit) {
+internal fun ImageViewScreen(image: ImageBitmap, name: String, onBack: () -> Unit,
+    note: String? = null, menu: @Composable () -> Unit = {}) {
     val dimensions = Size(image.width.toFloat(), image.height.toFloat())
     var viewport by remember { mutableStateOf(IntSize.Zero) }
     var transform by remember(image, viewport) { mutableStateOf(ImageTransform()) }
@@ -105,6 +111,19 @@ private fun ImageViewScreen(image: ImageBitmap, name: String, onBack: () -> Unit
                 IconButton(onClick = { transform = ImageTransform() }) {
                     Icon(painterResource(R.drawable.ic_fit), stringResource(R.string.viewer_reset), tint = MaterialTheme.colorScheme.inverseOnSurface)
                 }
+                CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.inverseOnSurface) { menu() }
+            }
+            if (!note.isNullOrBlank()) {
+                Column(
+                    Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                        .background(Brush.verticalGradient(0f to Color.Transparent,
+                            0.3f to Color.Black.copy(alpha = 0.72f), 1f to Color.Black.copy(alpha = 0.9f)))
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
+                        .padding(start = 18.dp, end = 18.dp, top = 36.dp, bottom = 16.dp)
+                ) {
+                    Text(note, color = Color.White, style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.heightIn(max = 168.dp).verticalScroll(rememberScrollState()))
+                }
             }
         }
     }
@@ -114,6 +133,6 @@ private fun ImageViewScreen(image: ImageBitmap, name: String, onBack: () -> Unit
 @Composable
 private fun ImageViewScreenPreviewer() {
     OpaquerTheme {
-        ImageViewScreen(ImageBitmap.imageResource(R.drawable.cat), "cat.jpg") {}
+        ImageViewScreen(ImageBitmap.imageResource(R.drawable.cat), "cat.jpg", {}, "An evening walk")
     }
 }

@@ -17,6 +17,8 @@ import androidx.compose.ui.unit.dp
 import com.opaquer_app.opaquer.R
 import com.opaquer_app.opaquer.model.ArchiveFile
 import com.opaquer_app.opaquer.model.ArchiveViewModel
+import com.opaquer_app.opaquer.model.EntryAction
+import com.opaquer_app.opaquer.model.EntryEdit
 
 @Composable
 fun FileViewRoute(viewModel: ArchiveViewModel, filePath: String, onBack: () -> Unit) {
@@ -39,19 +41,46 @@ fun FileViewRoute(viewModel: ArchiveViewModel, filePath: String, onBack: () -> U
             confirmButton = { TextButton(onClick = onBack) { Text("Back") } })
     }
     val (file, content) = loaded ?: return
+    var editing by remember(filePath) { mutableStateOf(false) }
+    val menu: @Composable () -> Unit = {
+        var expanded by remember { mutableStateOf(false) }
+        Box {
+            IconButton(onClick = { expanded = true }) {
+                Icon(painterResource(R.drawable.baseline_more_vert_24), "More options")
+            }
+            DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
+                DropdownMenuItem(text = { Text("Edit note") }, onClick = {
+                    expanded = false
+                    editing = true
+                })
+            }
+        }
+    }
+    if (editing) {
+        val parent = filePath.substringBeforeLast('/').ifEmpty { "/" }
+        val entry = EntryEdit(parent, file.fileName, false, EntryAction.Note, file.note)
+        EditEntryDialog(entry, onEdit = { edit, value ->
+            val error = viewModel.editEntry(edit, value)
+            if (error == null) loaded = file.copy(note = value.takeUnless { it.isBlank() }) to content
+            error
+        }) { editing = false }
+    }
     if (content != null) {
-        ByteArrayImage(content, file.fileName, onBack) { FileDetails(file, onBack) }
+        ByteArrayImage(content, file.fileName, onBack, file.note, menu) { FileDetails(file, onBack, menu) }
     } else {
-        FileDetails(file, onBack)
+        FileDetails(file, onBack, menu)
     }
 }
 
 @Composable
-private fun FileDetails(file: ArchiveFile, onBack: () -> Unit) {
+private fun FileDetails(file: ArchiveFile, onBack: () -> Unit, menu: @Composable () -> Unit) {
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.safeDrawingPadding().padding(horizontal = 16.dp)) {
-            IconButton(onClick = onBack) {
-                Icon(painterResource(R.drawable.ic_up_folder), "Back", tint = MaterialTheme.colorScheme.primary)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                IconButton(onClick = onBack) {
+                    Icon(painterResource(R.drawable.ic_up_folder), "Back", tint = MaterialTheme.colorScheme.primary)
+                }
+                menu()
             }
             Column(
                 Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 4.dp, vertical = 16.dp),
@@ -61,6 +90,7 @@ private fun FileDetails(file: ArchiveFile, onBack: () -> Unit) {
                 HorizontalDivider()
                 Detail("Size", "%,d bytes".format(file.size))
                 Detail("Type", file.type.ifBlank { "application/octet-stream" })
+                file.note?.let { Detail("Note", it) }
             }
         }
     }

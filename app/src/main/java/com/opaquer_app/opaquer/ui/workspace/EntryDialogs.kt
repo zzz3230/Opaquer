@@ -67,33 +67,45 @@ internal fun EntryDecisionDialog(prompt: EntryPrompt) = key(prompt) {
 @Composable
 internal fun EditEntryDialog(entry: EntryEdit, onEdit: suspend (EntryEdit, String) -> String?, dismiss: () -> Unit) {
     val moving = entry.action == EntryAction.Move
-    var value by rememberSaveable { mutableStateOf(if (moving) entry.parent else entry.name) }
+    val note = entry.action == EntryAction.Note
+    var value by remember(entry) {
+        mutableStateOf(when (entry.action) {
+            EntryAction.Move -> entry.parent
+            EntryAction.Rename -> entry.name
+            EntryAction.Note -> entry.note.orEmpty()
+        })
+    }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     AlertDialog(
         onDismissRequest = { if (!busy) dismiss() },
-        title = { Text(entry.action.name + if (entry.folder) " folder" else " file") },
+        title = { Text(if (note) entry.action.label else entry.action.label + if (entry.folder) " folder" else " file") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (moving) Text(entry.name, maxLines = 2, overflow = TextOverflow.MiddleEllipsis)
+                if (moving || note) Text(entry.name, maxLines = 2, overflow = TextOverflow.MiddleEllipsis)
                 OutlinedTextField(
-                    value, { value = it; error = null }, enabled = !busy, singleLine = true,
-                    label = { Text(if (moving) "Destination folder" else "New name") },
+                    value, { value = it; error = null }, enabled = !busy, singleLine = !note,
+                    minLines = if (note) 4 else 1, maxLines = if (note) 9 else 1,
+                    label = { Text(if (note) "Note" else if (moving) "Destination folder" else "New name") },
                     isError = error != null,
-                    supportingText = { Text(error ?: if (moving) "Full path, e.g. /Photos/Trip" else "Enter a name without /") }
+                    supportingText = { Text(error ?: when {
+                        note -> "Leave blank to remove the note."
+                        moving -> "Full path, e.g. /Photos/Trip"
+                        else -> "Enter a name without /"
+                    }) }
                 )
             }
         },
         confirmButton = {
-            Button(enabled = !busy && value.isNotBlank(), onClick = {
+            Button(enabled = !busy && (note || value.isNotBlank()), onClick = {
                 busy = true
                 scope.launch {
                     error = onEdit(entry, value)
                     busy = false
                     if (error == null) dismiss()
                 }
-            }) { Text(entry.action.name) }
+            }) { Text(if (note) "Save" else entry.action.label) }
         },
         dismissButton = { TextButton(enabled = !busy, onClick = dismiss) { Text("Cancel") } }
     )

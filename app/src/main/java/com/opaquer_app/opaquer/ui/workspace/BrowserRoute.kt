@@ -73,6 +73,7 @@ fun FilePreviewCard(
     type: String = "",
     size: Long = 0L,
     isFolder: Boolean,
+    note: String? = null,
     onOpen: (() -> Unit)? = null,
     onAction: (EntryAction) -> Unit = {}
 ) {
@@ -117,8 +118,9 @@ fun FilePreviewCard(
                     fileName.substringAfterLast('.', "File").uppercase()
                 else -> type.substringAfter('/').uppercase()
             }
+            val summary = if (isFolder) "Folder" else "$format · ${Formatter.formatShortFileSize(LocalContext.current, size)}"
             Text(
-                if (isFolder) "Folder" else "$format · ${Formatter.formatShortFileSize(LocalContext.current, size)}",
+                if (note.isNullOrBlank()) summary else "$summary · " + note.take(160).replace('\n', ' ').replace('\r', ' '),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
@@ -132,8 +134,8 @@ fun FilePreviewCard(
                 Icon(painterResource(R.drawable.baseline_more_vert_24), "More options for $fileName")
             }
             DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                EntryAction.entries.forEach { action ->
-                    DropdownMenuItem(text = { Text(action.name) }, onClick = {
+                EntryAction.entries.filterNot { isFolder && it == EntryAction.Note }.forEach { action ->
+                    DropdownMenuItem(text = { Text(action.label) }, onClick = {
                         expanded = false
                         onAction(action)
                     })
@@ -191,8 +193,9 @@ fun ArchiveFileList(
                 FilePreviewCard(
                     file.fileName, file.preview, file.type, file.size,
                     isFolder = false,
+                    note = file.note,
                     onOpen = { onOpenFile(folder.prefix + file.fileName) },
-                    onAction = { editing = EntryEdit(folder.path, file.fileName, false, it) }
+                    onAction = { editing = EntryEdit(folder.path, file.fileName, false, it, file.note) }
                 )
             }
         }
@@ -211,6 +214,9 @@ fun BrowserScreen(
     onCreateFolder: suspend (String) -> String? = { null },
     onEdit: suspend (EntryEdit, String) -> String? = { _, _ -> null },
     stats: ArchiveStats? = null,
+    busy: Boolean = false,
+    onSave: () -> Unit = {},
+    onDiscard: () -> Unit = {},
     snackbarHost: SnackbarHostState = remember { SnackbarHostState() }
 ) {
     var selectedTab by rememberSaveable { mutableStateOf(BrowserTab.BROWSER) }
@@ -267,7 +273,7 @@ fun BrowserScreen(
                     }
                     AddMenu(folder.prefix, onAddFileClick, onCreateFolder)
                 }
-                BrowserTab.SETTINGS -> stats?.let { SettingsScreenContent(it) }
+                BrowserTab.SETTINGS -> stats?.let { SettingsScreenContent(it, busy, onSave, onDiscard) }
             }
             SnackbarHost(snackbarHost, Modifier.align(Alignment.BottomCenter))
         }
@@ -303,34 +309,45 @@ fun BrowserRoute(
     }
 
     val scope = rememberCoroutineScope()
-    var closing by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
     fun navigateFolder(action: () -> Unit) {
-        if (!closing) scope.launch {
+        if (!busy) scope.launch {
             viewModel.archiveIO { if (viewModel.isArchiveOpen()) action() }
         }
     }
 
-    BrowserScreen(
-        onExit = {
-            if (!closing) {
-                closing = true
-                scope.launch {
-                    try {
-                        viewModel.archiveIO { viewModel.closeArchive() }
-                        // Clearing stats triggers navigation after a successful publish.
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Exception) {
-                        closing = false
-                        snackbarHost.showSnackbar("Could not save. Check folder access and free space, then retry.")
-                    }
+    fun archiveAction(close: Boolean, save: Boolean = true) {
+        if (busy) return
+        busy = true
+        scope.launch {
+            try {
+                viewModel.archiveIO {
+                    if (close) viewModel.closeArchive(save) else viewModel.saveArchive()
                 }
+                // Clearing stats triggers navigation after closing.
+                if (!close) {
+                    busy = false
+                    snackbarHost.showSnackbar("Archive saved")
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                busy = false
+                snackbarHost.showSnackbar(if (save) "Could not save. Check folder access and free space, then retry."
+                    else "Could not close the archive. Please retry.")
             }
-        },
+        }
+    }
+
+    BrowserScreen(
+        busy = busy,
+        onExit = { archiveAction(close = true) },
+        onSave = { archiveAction(close = false) },
+        onDiscard = { archiveAction(close = true, save = false) },
         onAddFileClick = {
-            if (!closing) filePicker.launch("*/*")
+            if (!busy) filePicker.launch("*/*")
         },
-        onOpenFile = { if (!closing) onOpenFile(it) },
+        onOpenFile = { if (!busy) onOpenFile(it) },
         archiveName = viewModel.getArchiveName(),
         folder = folder,
         onOpenFolder = { name -> navigateFolder { viewModel.openFolder(name) } },

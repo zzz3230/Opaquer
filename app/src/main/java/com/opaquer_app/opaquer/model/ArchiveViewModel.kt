@@ -174,7 +174,8 @@ class ArchiveViewModel(
                 fileName = it.name,
                 preview = preview,
                 type = it.type,
-                size = it.size.toLong()
+                size = it.size.toLong(),
+                note = it.note
             )
         }
         _folder.value = FolderState(path, listing.folders.map(::ArchiveFolder), files)
@@ -309,7 +310,7 @@ class ArchiveViewModel(
     fun getFileInfo(filePath: String): ArchiveFile? {
         val parent = filePath.substringBeforeLast('/', "").ifEmpty { ArchivePaths.ROOT }
         val file = _archive?.find(parent, filePath.substringAfterLast('/')) ?: return null
-        return ArchiveFile(file.name, null, file.type, file.size.toLong())
+        return ArchiveFile(file.name, null, file.type, file.size.toLong(), file.note)
     }
 
     fun getFile(filePath: String): ByteArray {
@@ -325,9 +326,16 @@ class ArchiveViewModel(
         return _archive?.containerName.orEmpty()
     }
 
-    fun closeArchive(): Long {
-        val ver = _archive!!.publish()
-        controlArchiveService()
+    fun saveArchive(): Long {
+        val version = checkNotNull(_archive).publish()
+        updateFiles()
+        return version.sequenceNumber
+    }
+
+    fun closeArchive(save: Boolean = true): Long {
+        val archive = checkNotNull(_archive)
+        if (save) archive.publish() else archive.discardChanges()
+        onStopArchiveService()
         _archive = null
         _stats.value = null
         _folder.value = FolderState()
@@ -335,7 +343,7 @@ class ArchiveViewModel(
 
         if (storage != null) ArchiveSession.archive = null
 
-        return ver.sequenceNumber
+        return archive.mark.sequenceNumber
     }
 
     private val coldKeyFile = File(noBackupFilesDir, "cold_key.enc")

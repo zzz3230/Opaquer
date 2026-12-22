@@ -72,6 +72,7 @@ class Archive private constructor(
     private var openPack: OpenPack? = null
     // Packs uploaded since the last publish; no published version references them yet
     private val uploadedPacks = HashSet<BlockIndex>()
+    private var publicationUncertain = false
     // Pending deletes that went through; left out of the next version
     private val confirmedDeletes = HashSet<BlockIndex>()
     private var packCache: Pair<BlockIndex, DataBlock>? = null
@@ -130,6 +131,24 @@ class Archive private constructor(
         files[k] = file
         dirty = true
         return file
+    }
+
+    fun updateNote(path: String, name: String, note: String?) {
+        val file = requireFile(path, name)
+        val value = note?.takeUnless { it.isBlank() }
+        if (file.note == value) return
+        files[key(path, name)] = file.copy(note = value, updatedAt = System.currentTimeMillis())
+        dirty = true
+    }
+
+    fun discardChanges() {
+        // A failed index write may have succeeded before the provider lost its response.
+        // In that case the newest version may already reference these packs.
+        if (!publicationUncertain) uploadedPacks.forEach { tryDelete(it) }
+        uploadedPacks.clear()
+        openPack = null
+        packCache = null
+        loadWorkingState(published)
     }
 
     fun delete(path: String, name: String): Boolean =
@@ -219,7 +238,9 @@ class Archive private constructor(
             if (lastPack.id in remoteBlocks(next.files)) flushPack() else openPack = null
         }
 
+        publicationUncertain = true
         val blob = putUserdata(store, sealer, keys, seq, payload)
+        publicationUncertain = false
         published = next
         publishedHash = sha256(blob).toHex()
         uploadedPacks.clear()

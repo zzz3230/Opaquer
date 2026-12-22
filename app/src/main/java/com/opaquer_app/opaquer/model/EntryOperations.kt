@@ -6,8 +6,9 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-enum class EntryAction { Rename, Move }
-data class EntryEdit(val parent: String, val name: String, val folder: Boolean, val action: EntryAction)
+enum class EntryAction(val label: String) { Rename("Rename"), Move("Move"), Note("Edit note") }
+data class EntryEdit(val parent: String, val name: String, val folder: Boolean, val action: EntryAction,
+    val note: String? = null)
 
 internal enum class Decision { Replace, Skip, KeepBoth, Create }
 internal data class Answer(val decision: Decision, val applyToAll: Boolean = false)
@@ -54,6 +55,13 @@ internal class EntryOperations {
 
     suspend fun edit(archive: Archive, entry: EntryEdit, input: String): String? {
         val (parent, name, folder, action) = entry
+        if (action == EntryAction.Note) {
+            if (folder) return "Notes are available for files only"
+            val file = archive.find(parent, name) ?: return "File not found"
+            if (file.note != entry.note) return "Note changed. Reopen the editor."
+            archive.updateNote(parent, name, input)
+            return null
+        }
         val source = child(parent, name)
         val moving = action == EntryAction.Move
         if (input.isBlank()) return "Enter a name or path"

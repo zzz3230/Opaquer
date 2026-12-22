@@ -6,6 +6,13 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -62,7 +69,23 @@ private fun Metric(label: String, value: String, dot: Color? = null) {
 }
 
 @Composable
-fun SettingsScreenContent(stats: ArchiveStats, modifier: Modifier = Modifier) {
+fun SettingsScreenContent(stats: ArchiveStats, busy: Boolean, onSave: () -> Unit,
+    onDiscard: () -> Unit, modifier: Modifier = Modifier) {
+    var confirming by remember { mutableStateOf(false) }
+    if (confirming) {
+        AlertDialog(
+            onDismissRequest = { confirming = false },
+            title = { Text("Exit without saving?") },
+            text = { Text("All changes since the last save will be lost.") },
+            dismissButton = { TextButton(onClick = { confirming = false }) { Text("Cancel") } },
+            confirmButton = {
+                TextButton(enabled = !busy, onClick = {
+                    confirming = false
+                    onDiscard()
+                }) { Text("Discard and exit", color = MaterialTheme.colorScheme.error) }
+            }
+        )
+    }
     Column(
         modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState())
             .padding(16.dp),
@@ -70,6 +93,16 @@ fun SettingsScreenContent(stats: ArchiveStats, modifier: Modifier = Modifier) {
     ) {
         Text("Settings", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         with(stats) {
+            Section("Archive") {
+                Text(if (unsaved) "Unsaved changes" else "All changes saved",
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Button(onClick = onSave, enabled = unsaved && !busy, modifier = Modifier.fillMaxWidth()) {
+                    Text("Save archive")
+                }
+                TextButton(onClick = { confirming = true }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+                    Text("Exit without saving", color = MaterialTheme.colorScheme.error)
+                }
+            }
             Section("User Data Blob") {
                 val capacityBytes = capacity.toLong()
                 Text(bytes(usedBytes) + " of " + bytes(capacityBytes) + " used",

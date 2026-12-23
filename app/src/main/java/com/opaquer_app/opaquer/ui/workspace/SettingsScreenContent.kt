@@ -1,5 +1,6 @@
 package com.opaquer_app.opaquer.ui.workspace
 
+import android.security.keystore.KeyProperties
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -68,9 +69,18 @@ private fun Metric(label: String, value: String, dot: Color? = null) {
     }
 }
 
+internal fun masterKeyProtectionLabel(level: Int?): String = when (level) {
+    null -> "Checking…"
+    KeyProperties.SECURITY_LEVEL_STRONGBOX -> "StrongBox"
+    KeyProperties.SECURITY_LEVEL_TRUSTED_ENVIRONMENT -> "Hardware (TEE)"
+    KeyProperties.SECURITY_LEVEL_UNKNOWN_SECURE -> "Hardware"
+    KeyProperties.SECURITY_LEVEL_SOFTWARE -> "Software"
+    else -> "Unknown"
+}
+
 @Composable
 fun SettingsScreenContent(stats: ArchiveStats, busy: Boolean, onSave: () -> Unit,
-    onDiscard: () -> Unit, modifier: Modifier = Modifier) {
+    onDiscard: () -> Unit, masterKeySecurityLevel: Int?, modifier: Modifier = Modifier) {
     var confirming by remember { mutableStateOf(false) }
     if (confirming) {
         AlertDialog(
@@ -102,6 +112,11 @@ fun SettingsScreenContent(stats: ArchiveStats, busy: Boolean, onSave: () -> Unit
                 TextButton(onClick = { confirming = true }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
                     Text("Exit without saving", color = MaterialTheme.colorScheme.error)
                 }
+            }
+            Section("Cold key") {
+                Metric("Master key protection", masterKeyProtectionLabel(masterKeySecurityLevel))
+                Text("The cold key is stored in a file encrypted with a master key from Android Keystore.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             }
             Section("User Data Blob") {
                 val capacityBytes = capacity.toLong()

@@ -6,13 +6,13 @@ import android.net.Uri
 import android.os.PersistableBundle
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.VerticalDivider
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -251,35 +251,41 @@ fun DataFolderSelectScreen(
         }
     }
 
-    if (name == null) {
-        Button(
-            enabled = enabled,
-            onClick = { launcher.launch(null) },
-            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-        ) {
-            Icon(painterResource(R.drawable.ic_folder), null)
-            Text("Select folder", Modifier.padding(start = 12.dp))
+    var showMenu by remember(name, enabled) { mutableStateOf(false) }
+    Row(
+        Modifier.fillMaxWidth()
+            .padding(start = 16.dp, end = 2.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(painterResource(R.drawable.ic_folder), null, Modifier.size(28.dp),
+            tint = MaterialTheme.colorScheme.primary)
+        Column(Modifier.weight(1f).padding(start = 14.dp)) {
+            Text("Storage folder", style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(name ?: "Select folder", maxLines = 1, overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold)
         }
-    } else {
-        Row(
-            Modifier.fillMaxWidth()
-                .background(MaterialTheme.colorScheme.primaryContainer, MaterialTheme.shapes.medium)
-                .padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(painterResource(R.drawable.ic_folder), null, Modifier.size(28.dp),
-                tint = MaterialTheme.colorScheme.primary)
-            Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                Text("Storage folder", style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(name, maxLines = 2, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Bold)
+        Box {
+            IconButton(enabled = enabled, onClick = { showMenu = true }) {
+                Icon(painterResource(R.drawable.ic_chevron_right), "Folder options")
             }
-            TextButton(enabled = enabled, onClick = { launcher.launch(null) }) {
-                Text("Change", style = MaterialTheme.typography.bodyMedium)
-            }
-            VerticalDivider(Modifier.height(24.dp))
-            IconButton(enabled = enabled, onClick = onClear) {
-                Icon(painterResource(R.drawable.ic_close), "Forget folder")
+            DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+                DropdownMenuItem(
+                    text = { Text(if (name == null) "Select folder" else "Change folder") },
+                    onClick = {
+                        showMenu = false
+                        launcher.launch(null)
+                    }
+                )
+                if (name != null) {
+                    DropdownMenuItem(
+                        text = { Text("Forget folder") },
+                        onClick = {
+                            showMenu = false
+                            onClear()
+                        }
+                    )
+                }
             }
         }
     }
@@ -297,7 +303,8 @@ fun Previewer() {
                 {},
                 {},
                 "",
-                "123k"
+                "1234",
+                storageName = "Opaquer"
             )
         }
     }
@@ -464,14 +471,14 @@ fun GreetingScreen(
                     onFolderSelected = { uri -> runAction { onDataFolderSelected(uri) } }
                 )
 
-                HorizontalDivider(Modifier.padding(top = 18.dp, bottom = 10.dp))
+                HorizontalDivider(Modifier.padding(horizontal = 4.dp, vertical = 8.dp))
 
                 Column() {
-                    Row(Modifier.padding(start = 4.dp, bottom = 8.dp)) {
+                    Row(Modifier.padding(start = 4.dp, bottom = 4.dp)) {
                         Text("COLD KEY ")
                         Text(coldKeyPreview ?: "", fontWeight = FontWeight.Bold)
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         if (coldKeyPreview != null) {
                             Button(
                                 enabled = !busy && !loading,
@@ -668,7 +675,7 @@ fun BiometricTestScreen() {
                     store.load(null)
 
                     if (!store.containsAlias(ColdKeySecurity.KEY_ALIAS)) {
-                        ColdKeySecurity.generateMasterKey()
+                        ColdKeySecurity.getOrCreateMasterKey(activity)
                         status = "Master key generated"
                     } else {
                         status = "Master key already exists"

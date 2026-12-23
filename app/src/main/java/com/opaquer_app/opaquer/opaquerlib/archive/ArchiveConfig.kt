@@ -8,7 +8,7 @@ data class ArchiveConfig(
     // Length of every stored blob
     val blockSize: Int = 4 * 1024 * 1024,
     // K: how many user_data versions are kept
-    val versionWindow: Int = 64,
+    val versionWindow: Int = 16,
     // Upper bound for the cold-start search. A wrong password probes every multiple of
     // versionWindow up to here before giving up, so it also bounds that cost.
     val maxSequenceNumber: Long = 1_000_000,

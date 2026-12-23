@@ -1,6 +1,8 @@
 package com.opaquer_app.opaquer
 
+import android.security.keystore.KeyProperties
 import com.opaquer_app.opaquer.ui.entry.coldKeyPreview
+import com.opaquer_app.opaquer.ui.workspace.masterKeyProtectionLabel
 import org.junit.Assert.assertEquals
 
 import org.junit.Assert.assertArrayEquals
@@ -9,6 +11,15 @@ import org.junit.Test
 import java.security.MessageDigest
 
 class ColdKeySecurityTest {
+    @Test fun showsProtectionReportedByKeystore() {
+        assertEquals("StrongBox", masterKeyProtectionLabel(KeyProperties.SECURITY_LEVEL_STRONGBOX))
+        assertEquals("Hardware (TEE)", masterKeyProtectionLabel(KeyProperties.SECURITY_LEVEL_TRUSTED_ENVIRONMENT))
+        assertEquals("Hardware", masterKeyProtectionLabel(KeyProperties.SECURITY_LEVEL_UNKNOWN_SECURE))
+        assertEquals("Software", masterKeyProtectionLabel(KeyProperties.SECURITY_LEVEL_SOFTWARE))
+        assertEquals("Unknown", masterKeyProtectionLabel(KeyProperties.SECURITY_LEVEL_UNKNOWN))
+        assertEquals("Unknown", masterKeyProtectionLabel(999))
+    }
+
     @Test fun previewShowsFirstEightBytesInUppercase() {
         val digest = ColdKeySecurity.normalizeColdKey("abc".encodeToByteArray())
         assertEquals("BA7816BF8F01CFEA", coldKeyPreview(digest))

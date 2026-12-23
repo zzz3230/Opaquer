@@ -1,13 +1,18 @@
 package com.opaquer_app.opaquer
 
-import androidx.biometric.BiometricManager
-import androidx.biometric.BiometricPrompt
+import android.content.Context
+import android.content.pm.PackageManager
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyInfo
 import android.security.keystore.KeyProperties
+import android.security.keystore.StrongBoxUnavailableException
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import java.security.KeyStore
 import java.security.MessageDigest
 import com.opaquer_app.opaquerlib.crypto.KEY_BYTES
@@ -21,13 +26,22 @@ object ColdKeySecurity {
     val KEY_ALIAS = "opaquer_master_key"
     private val KEYSTORE = "AndroidKeyStore"
 
-    fun generateMasterKey(): SecretKey {
-       val generator = KeyGenerator.getInstance(
-           KeyProperties.KEY_ALGORITHM_AES,
-           KEYSTORE
-       );
+    @Synchronized
+    fun getOrCreateMasterKey(context: Context): SecretKey {
+        getMasterKey()?.let { return it }
+        val hasStrongBox = context.packageManager.hasSystemFeature(PackageManager.FEATURE_STRONGBOX_KEYSTORE)
+        return generateMasterKey(hasStrongBox) { spec ->
+            val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE)
+            generator.init(spec)
+            generator.generateKey()
+        }
+    }
 
-        val spec = KeyGenParameterSpec.Builder(
+    internal fun generateMasterKey(
+        hasStrongBox: Boolean,
+        generate: (KeyGenParameterSpec) -> SecretKey
+    ): SecretKey {
+        val builder = KeyGenParameterSpec.Builder(
             KEY_ALIAS,
             KeyProperties.PURPOSE_ENCRYPT or
                     KeyProperties.PURPOSE_DECRYPT
@@ -43,11 +57,15 @@ object ColdKeySecurity {
                 KeyProperties.AUTH_BIOMETRIC_STRONG
             )
             .setInvalidatedByBiometricEnrollment(true)
-            .build()
 
-        generator.init(spec)
-
-        return generator.generateKey()
+        if (hasStrongBox) {
+            try {
+                return generate(builder.setIsStrongBoxBacked(true).build())
+            } catch (_: StrongBoxUnavailableException) {
+                // StrongBox may not support this key configuration. Retry with the TEE.
+            }
+        }
+        return generate(builder.setIsStrongBoxBacked(false).build())
     }
 
     fun getMasterKey(): SecretKey? {
@@ -60,9 +78,9 @@ object ColdKeySecurity {
 
     private const val TRANSFORMATION = "AES/GCM/NoPadding"
 
-    fun getEncryptionCipher(): Cipher {
+    private fun getEncryptionCipher(context: Context): Cipher {
         return Cipher.getInstance(TRANSFORMATION).apply {
-            init(Cipher.ENCRYPT_MODE, getMasterKey() ?: generateMasterKey())
+            init(Cipher.ENCRYPT_MODE, getOrCreateMasterKey(context))
         }
     }
 
@@ -152,7 +170,7 @@ object ColdKeySecurity {
         require(coldKey.size == KEY_BYTES) { "Expected a SHA-256 digest" }
         authenticate(
             activity = activity,
-            cipher = getEncryptionCipher(),
+            cipher = getEncryptionCipher(activity),
             onSuccess = { cipher ->
                 val encrypted = cipher.doFinal(coldKey)
 
@@ -203,10 +221,18 @@ object ColdKeySecurity {
         )
     }
 
+    suspend fun getMasterKeySecurityLevel(): Int = withContext(Dispatchers.IO) {
+        try {
+            getMasterKey()?.let(::getSecurityLevel) ?: KeyProperties.SECURITY_LEVEL_UNKNOWN
+        } catch (_: Exception) {
+            KeyProperties.SECURITY_LEVEL_UNKNOWN
+        }
+    }
+
     fun getSecurityLevel(key: SecretKey): Int {
         val factory = SecretKeyFactory.getInstance(
             key.algorithm,
-            "AndroidKeyStore"
+            KEYSTORE
         )
 
         val info = factory.getKeySpec(
@@ -216,19 +242,4 @@ object ColdKeySecurity {
 
         return info.securityLevel
     }
-    /*
-    * when (getSecurityLevel(getMasterKey())) {
-    KeyProperties.SECURITY_LEVEL_STRONGBOX -> {
-        // StrongBox
-    }
-
-    KeyProperties.SECURITY_LEVEL_TRUSTED_ENVIRONMENT -> {
-        // TEE
-    }
-
-    else -> {
-        // Отказываемся сохранять Cold Key
-    }
-}
-    * */
 }

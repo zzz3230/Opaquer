@@ -1,5 +1,6 @@
 package com.opaquer_app.opaquer
 
+import android.security.keystore.KeyProperties
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -49,7 +50,12 @@ class NotesAndSettingsTest {
         val stats = archive.getStats()
         var saved = false
         var discarded = false
-        compose.setContent { SettingsScreenContent(stats, false, { saved = true }, { discarded = true }) }
+        compose.setContent {
+            SettingsScreenContent(stats, false, { saved = true }, { discarded = true },
+                masterKeySecurityLevel = KeyProperties.SECURITY_LEVEL_TRUSTED_ENVIRONMENT)
+        }
+        compose.onNodeWithText("Cold key").assertExists()
+        compose.onNodeWithText("Hardware (TEE)").assertExists()
         compose.onNodeWithText("Save archive").performClick()
         compose.onNodeWithText("Exit without saving").performClick()
         compose.onNodeWithText("Cancel").performClick()

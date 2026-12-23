@@ -46,6 +46,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
@@ -61,6 +62,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.opaquer_app.opaquer.model.ArchiveFile
 import com.opaquer_app.opaquer.model.ArchiveFilePreview
+import com.opaquer_app.opaquer.ColdKeySecurity
 import com.opaquer_app.opaquer.R
 import com.opaquer_app.opaquer.model.ArchiveFolder
 import com.opaquer_app.opaquer.model.ArchiveViewModel
@@ -273,7 +275,12 @@ fun BrowserScreen(
                     }
                     AddMenu(folder.prefix, onAddFileClick, onCreateFolder)
                 }
-                BrowserTab.SETTINGS -> stats?.let { SettingsScreenContent(it, busy, onSave, onDiscard) }
+                BrowserTab.SETTINGS -> stats?.let {
+                    val securityLevel by produceState<Int?>(initialValue = null) {
+                        value = ColdKeySecurity.getMasterKeySecurityLevel()
+                    }
+                    SettingsScreenContent(it, busy, onSave, onDiscard, masterKeySecurityLevel = securityLevel)
+                }
             }
             SnackbarHost(snackbarHost, Modifier.align(Alignment.BottomCenter))
         }

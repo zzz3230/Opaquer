@@ -17,9 +17,9 @@ class ColdKeyGeneratorTest {
 
     @Test fun requiresFreshMovementForEachKey() {
         val generator = ColdKeyGenerator()
-        repeat(31) { generator.record(it.toFloat(), 10f, it.toLong()) }
+        repeat(319) { generator.record(it.toFloat(), 10f, it.toLong()) }
         assertThrows(IllegalStateException::class.java) { generator.generate() }
-        generator.record(32f, 10f, 32L)
+        generator.record(320f, 10f, 320L)
         assertEquals(32, generator.generate().size)
         assertThrows(IllegalStateException::class.java) { generator.generate() }
     }
@@ -27,7 +27,7 @@ class ColdKeyGeneratorTest {
     @Test fun combinesCoordinatesTimingAndSystemRandomness() {
         fun key(x: Float = 0f, time: Long = 0L, random: Byte = 1): ByteArray {
             val generator = ColdKeyGenerator()
-            repeat(40) { generator.record(x + it, 1f, time + it) }
+            repeat(320) { generator.record(x + it, 1f, time + it) }
             return generator.generate(fixedRandom(random))
         }
         val reference = key()

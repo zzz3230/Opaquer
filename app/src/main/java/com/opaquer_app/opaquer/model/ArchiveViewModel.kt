@@ -21,6 +21,7 @@ import com.opaquer_app.opaquerlib.archive.Archive
 import com.opaquer_app.opaquerlib.archive.ArchiveStats
 import com.opaquer_app.opaquerlib.core.ArchiveNotFoundException
 import com.opaquer_app.opaquerlib.core.CapacityException
+import com.opaquer_app.opaquerlib.crypto.Argon2idKdf
 import com.opaquer_app.opaquerlib.crypto.CryptoSuite
 import com.opaquer_app.opaquerlib.crypto.JdkChaCha20Poly1305
 import com.opaquer_app.opaquerlib.store.BlobStore
@@ -34,8 +35,6 @@ import java.io.File
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption.ATOMIC_MOVE
 import java.nio.file.StandardCopyOption.REPLACE_EXISTING
-import javax.crypto.SecretKeyFactory
-import javax.crypto.spec.PBEKeySpec
 
 data class FolderState(
     val path: String = ArchivePaths.ROOT,
@@ -83,11 +82,7 @@ class ArchiveViewModel(
 
     val crypto = CryptoSuite(
         aead = JdkChaCha20Poly1305(),
-        passwordKdf = { password, salt, length ->
-            val spec = PBEKeySpec(password, salt, 10_000, length * 8)
-            val factory = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
-            factory.generateSecret(spec).encoded
-        }
+        passwordKdf = Argon2idKdf
     )
 
     init {
@@ -193,6 +188,8 @@ class ArchiveViewModel(
             _archive = Archive.open(currentStore(), crypto, rootKey)
         } catch (ex: ArchiveNotFoundException) {
             return false
+        } finally {
+            rootKey.fill(0)
         }
 
         if (storage != null) ArchiveSession.archive = _archive
@@ -205,7 +202,11 @@ class ArchiveViewModel(
 
     fun createArchive(password: CharArray, coldKey: ByteArray) {
         val rootKey = Archive.deriveRootKey(crypto, coldKey, password)
-        _archive = Archive.create(currentStore(), crypto, rootKey)
+        _archive = try {
+            Archive.create(currentStore(), crypto, rootKey)
+        } finally {
+            rootKey.fill(0)
+        }
 
         if (storage != null) ArchiveSession.archive = _archive
 

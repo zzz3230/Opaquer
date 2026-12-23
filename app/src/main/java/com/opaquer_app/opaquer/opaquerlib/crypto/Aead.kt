@@ -19,7 +19,7 @@ interface Aead {
     fun open(key: ByteArray, nonce: ByteArray, ciphertext: ByteArray, ad: ByteArray): ByteArray
 }
 
-/** Password stretching. The app should supply Argon2id, for example from libsodium. */
+/** Password stretching for root key derivation. */
 fun interface PasswordKdf {
     fun derive(password: CharArray, salt: ByteArray, length: Int): ByteArray
 }

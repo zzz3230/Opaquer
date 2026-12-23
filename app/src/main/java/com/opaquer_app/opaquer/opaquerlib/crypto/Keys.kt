@@ -36,8 +36,16 @@ class KeySchedule(rootKey: ByteArray) {
         fun deriveRootKey(coldKey: ByteArray, password: CharArray, kdf: PasswordKdf): ByteArray {
             require(coldKey.size == KEY_BYTES) { "Cold key must be $KEY_BYTES bytes" }
             val salt = Hkdf.expand(coldKey, label("opaque/v1/password-salt"), 16)
-            val stretched = kdf.derive(password, salt, KEY_BYTES)
-            return Hkdf.derive(stretched, coldKey, label("opaque/v1/root"), KEY_BYTES).also { stretched.fill(0) }
+            try {
+                val stretched = kdf.derive(password, salt, KEY_BYTES)
+                return try {
+                    Hkdf.derive(stretched, coldKey, label("opaque/v1/root"), KEY_BYTES)
+                } finally {
+                    stretched.fill(0)
+                }
+            } finally {
+                salt.fill(0)
+            }
         }
     }
 }

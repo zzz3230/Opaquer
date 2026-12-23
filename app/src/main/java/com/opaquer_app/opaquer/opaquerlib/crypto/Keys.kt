@@ -2,12 +2,13 @@ package com.opaquer_app.opaquerlib.crypto
 
 import com.opaquer_app.opaquerlib.core.BlockIndex
 import com.opaquer_app.opaquerlib.core.toBytes
+import java.security.SecureRandom
 
 const val KEY_BYTES = 32
 
 /**
- * Everything derived from the root key: the user_data addresses and the user_data blob keys.
- * Pack keys are random and live in the user_data block, so they do not depend on the root key.
+ * The root key protects user_data and contributes to generation of new pack IDs and keys.
+ * Existing pack keys are read from user_data even after a root key change.
  * Each secret comes from HKDF with its own label, and no value keys two different primitives.
  */
 class KeySchedule(rootKey: ByteArray) {
@@ -17,6 +18,25 @@ class KeySchedule(rootKey: ByteArray) {
 
     private val commitKey = Hkdf.expand(rootKey, label("opaque/v1/commit"), KEY_BYTES)
     private val userdataKey = Hkdf.expand(rootKey, label("opaque/v1/userdata-key"), KEY_BYTES)
+    private val entropyKey = Hkdf.expand(rootKey, label("opaque/v1/entropy-key"), KEY_BYTES)
+    private val blobIdEntropy = Hkdf.expand(rootKey, label("opaque/v1/entropy-blob-id"), KEY_BYTES)
+
+    internal fun newBlobId(random: SecureRandom): BlockIndex =
+        BlockIndex.fromBytes(mixRandom(random, blobIdEntropy, label("opaque/v1/blob-id")))
+
+    /** Generate once per pack. Only the resulting key is stored in user_data. */
+    internal fun newPackKey(id: BlockIndex, random: SecureRandom): ByteArray =
+        mixRandom(random, entropyKey, label("opaque/v1/pack-key") + id.toBytes())
+
+    private fun mixRandom(random: SecureRandom, entropy: ByteArray, info: ByteArray): ByteArray {
+        val seed = ByteArray(KEY_BYTES)
+        return try {
+            random.nextBytes(seed)
+            Hkdf.derive(seed, entropy, info, KEY_BYTES)
+        } finally {
+            seed.fill(0)
+        }
+    }
 
     /** Address of user_data version [seq]. */
     fun userdataId(seq: Long): BlockIndex {

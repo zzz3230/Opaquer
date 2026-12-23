@@ -382,9 +382,13 @@ class Archive private constructor(
     }
 
     private fun newPack(): OpenPack {
-        val id = BlockIndex.random(random)
-        packKeys[id] = newKey(random)
-        return OpenPack(id, DataBlockBuilder(sealer.payloadCapacity.toLong()))
+        repeat(MAX_BLOB_ID_ATTEMPTS) {
+            val id = keys.newBlobId(random)
+            if (id in packKeys) return@repeat
+            packKeys[id] = keys.newPackKey(id, random)
+            return OpenPack(id, DataBlockBuilder(sealer.payloadCapacity.toLong()))
+        }
+        throw ConflictException("Could not generate a unique data blob ID")
     }
 
     private fun flushPack() {
@@ -438,6 +442,8 @@ class Archive private constructor(
     private fun key(path: String, name: String) = FileKey(ArchivePaths.folder(path), ArchivePaths.name(name))
 
     companion object {
+        private const val MAX_BLOB_ID_ATTEMPTS = 8
+
         private val FILE_ORDER = compareBy<UserdataFile>({ it.path }, { it.name })
 
         /** A fresh random 32-byte key. Use it for the cold key. */
